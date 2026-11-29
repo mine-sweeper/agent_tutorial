@@ -146,24 +146,9 @@ print(usage.prompt_tokens, usage.completion_tokens, usage.total_tokens)
 
 当前示例代码用的是 Responses API，因此相近概念的字段名不同：Chat Completions 的 `messages` 对应 Responses 的 `input`；`prompt_tokens` / `completion_tokens` 对应 `input_tokens` / `output_tokens`；SDK 的 `response.output_text` 便于读取 Responses 的文本输出。两种 API 的响应结构并非一一对应：Chat Completions 的 `finish_reason` 不能简单替换成 Responses 的 `status`，而且 Responses 的 `output` 可以包含不同类型的输出项目。新项目可按 OpenAI 文档建议优先了解 Responses API；本节介绍 Chat Completions 是为了读懂它常见的请求和响应格式。
 
-### DeepSeek 的思考模式字段
+### `reasoning_content` 字段
 
-DeepSeek 的 Chat Completions 接口在 OpenAI-compatible 字段之外，增加了思考模式控制字段。请求可以这样写：
-
-```python
-completion = client.chat.completions.create(
-    model="你的 DeepSeek 模型名称",
-    messages=[{"role": "user", "content": "水为什么会结冰？"}],
-    reasoning_effort="high",
-    extra_body={"thinking": {"type": "enabled"}},
-)
-```
-
-- `thinking.type` 是 DeepSeek 扩展字段，用 `enabled` 或 `disabled` 开启或关闭思考模式。使用 OpenAI Python SDK 时，通过 `extra_body` 传入该扩展字段。
-- `reasoning_effort` 用来指定思考强度，例如 `low`、`high` 或 `max`。具体可用值和默认行为以所选模型的文档为准。
-- DeepSeek 思考模式下，`temperature`、`presence_penalty` 和 `frequency_penalty` 不起作用；这和通用 Chat Completions 字段表中的参数说明不同，不能假设兼容接口对每种模型都采用相同语义。
-
-开启思考模式后，Chat Completions 的响应消息可能同时包含思考内容和最终答复：
+部分 OpenAI-compatible API 会在 assistant 响应消息中额外返回 `reasoning_content` 字段，与最终答复 `content` 分开：
 
 ```json
 {
@@ -171,23 +156,16 @@ completion = client.chat.completions.create(
     {
       "message": {
         "role": "assistant",
-        "reasoning_content": "服务返回的思考内容",
+        "reasoning_content": "接口可能返回的推理内容",
         "content": "水温降低时，水分子会排列成稳定的晶体结构，因此形成冰。"
       },
       "finish_reason": "stop"
     }
-  ],
-  "usage": {
-    "completion_tokens_details": {
-      "reasoning_tokens": 128
-    }
-  }
+  ]
 }
 ```
 
-`reasoning_content` 是 DeepSeek 在 Chat Completions 协议中的思考内容字段；`content` 是面向用户的最终回答；`reasoning_tokens` 是用量中的思考 token 数。流式响应中，相应字段位于 `delta.reasoning_content` 和 `delta.content`。是否把思考内容展示给终端用户，应由应用单独决定；不要把它误当成最终答复。
-
-多轮对话时，如果请求不带 `tools`，DeepSeek 文档说明后续请求不必回传 `reasoning_content`；如果请求带了 `tools`，则需在后续请求中原样保留此前 assistant 消息里的 `reasoning_content`，否则可能请求失败。本章尚未加入工具；等后续加入工具循环时，再把这类 provider 特定状态纳入消息历史。DeepSeek 的 Responses API 对应思考内容结构也不同，不要把这里的 `reasoning_content` 字段直接套用到另一种 API。
+`reasoning_content` 用于承载接口返回的推理内容；`content` 是最终答复。流式响应中，如果接口支持，对应字段可能出现在 `delta.reasoning_content` 和 `delta.content`。这个字段并不是 OpenAI-compatible 格式的通用必选字段，是否提供以及如何使用都要看实际 API 文档；应用也应明确决定是否展示或保存它。
 
 ## 第二部分：对照代码分析与动手实现
 
@@ -286,5 +264,3 @@ history.append(Message(role="assistant", content=reply.text))
 
 - [OpenAI 官方文档：Text generation](https://developers.openai.com/api/docs/guides/text) — Responses API、Python 调用、消息角色和响应文本说明。
 - [OpenAI 官方文档：Chat Completions API](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) — 请求字段、非流式响应、候选与用量字段。
-- [DeepSeek 官方文档：Thinking Mode](https://api-docs.deepseek.com/guides/thinking_mode/) — 思考模式开关、`reasoning_effort`、`reasoning_content` 和多轮处理方式。
-- [DeepSeek 官方文档：Chat Completions API](https://api-docs.deepseek.com/api/create-chat-completion/) — DeepSeek Chat Completions 请求与响应字段。
