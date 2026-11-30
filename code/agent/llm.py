@@ -26,10 +26,10 @@ class Message:
 @dataclass(frozen=True)
 class ModelReply:
     text: str
-    response_id: str
-    status: str
-    input_tokens: int | None
-    output_tokens: int | None
+    completion_id: str
+    finish_reason: str | None
+    prompt_tokens: int | None
+    completion_tokens: int | None
 
 
 @lru_cache(maxsize=1)
@@ -54,7 +54,7 @@ def chat_once(messages: Sequence[Message]) -> ModelReply:
     if not messages:
         raise ValueError("messages 不能为空。")
 
-    # OpenAI Responses API 接收一组带 role 的输入消息。
+    # Chat Completions API 接收按顺序排列的 messages。
     # 日志只记录结构和长度，不记录 API Key 或对话原文。
     logger.info(
         "model_request model=%s message_count=%d roles=%s content_chars=%d",
@@ -65,28 +65,32 @@ def chat_once(messages: Sequence[Message]) -> ModelReply:
     )
 
     started_at = perf_counter()
-    response = _client().responses.create(
+    completion = _client().chat.completions.create(
         model=model,
-        input=[{"role": message.role, "content": message.content} for message in messages],
+        messages=[{"role": message.role, "content": message.content} for message in messages],
     )
     elapsed_ms = round((perf_counter() - started_at) * 1000)
-    usage = response.usage
-    input_tokens = usage.input_tokens if usage else None
-    output_tokens = usage.output_tokens if usage else None
+    if not completion.choices:
+        raise RuntimeError("模型响应中没有候选回答。")
+
+    choice = completion.choices[0]
+    usage = completion.usage
+    prompt_tokens = usage.prompt_tokens if usage else None
+    completion_tokens = usage.completion_tokens if usage else None
 
     logger.info(
-        "model_response response_id=%s status=%s elapsed_ms=%d input_tokens=%s output_tokens=%s",
-        response.id,
-        response.status,
+        "model_completion completion_id=%s finish_reason=%s elapsed_ms=%d prompt_tokens=%s completion_tokens=%s",
+        completion.id,
+        choice.finish_reason,
         elapsed_ms,
-        input_tokens,
-        output_tokens,
+        prompt_tokens,
+        completion_tokens,
     )
 
     return ModelReply(
-        text=response.output_text,
-        response_id=response.id,
-        status=response.status,
-        input_tokens=input_tokens,
-        output_tokens=output_tokens,
+        text=choice.message.content or "",
+        completion_id=completion.id,
+        finish_reason=choice.finish_reason,
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
     )
