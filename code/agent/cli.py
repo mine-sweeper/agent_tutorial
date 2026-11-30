@@ -17,8 +17,8 @@ def run_single() -> None:
     reply = chat_once([Message(role="user", content=user_text)])
     print(f"助手：{reply.text}")
     print(
-        f"\n[response_id={reply.response_id} status={reply.status} "
-        f"input_tokens={reply.input_tokens} output_tokens={reply.output_tokens}]"
+        f"\n[completion_id={reply.completion_id} finish_reason={reply.finish_reason} "
+        f"prompt_tokens={reply.prompt_tokens} completion_tokens={reply.completion_tokens}]"
     )
 
 
@@ -49,8 +49,8 @@ def run_chat() -> None:
 
         print(f"助手：{reply.text}")
         print(
-            f"[本轮 response_id={reply.response_id} status={reply.status} "
-            f"input_tokens={reply.input_tokens} output_tokens={reply.output_tokens}]"
+            f"[本轮 completion_id={reply.completion_id} finish_reason={reply.finish_reason} "
+            f"prompt_tokens={reply.prompt_tokens} completion_tokens={reply.completion_tokens}]"
         )
         history.append(Message(role="assistant", content=reply.text))
 
