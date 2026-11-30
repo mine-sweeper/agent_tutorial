@@ -5,5 +5,8 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+    volumes:
+      - ./inputs:/workspace/inputs:ro
+      - ./artifacts:/workspace/artifacts
     stdin_open: true
     tty: true
