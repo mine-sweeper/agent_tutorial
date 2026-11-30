@@ -9,12 +9,14 @@ import logging
 import os
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
 from time import perf_counter
 from typing import Sequence
 
 from openai import OpenAI
 
 logger = logging.getLogger(__name__)
+SYSTEM_PROMPT_PATH = Path(__file__).with_name("prompts") / "knowledge_assistant.md"
 
 
 @dataclass(frozen=True)
@@ -32,6 +34,14 @@ class ModelReply:
     output_tokens: int | None
 
 
+def load_system_prompt() -> str:
+    """读取随代码版本管理的长期工作规则。"""
+    prompt = SYSTEM_PROMPT_PATH.read_text(encoding="utf-8").strip()
+    if not prompt:
+        raise RuntimeError(f"system prompt 为空：{SYSTEM_PROMPT_PATH}")
+    return prompt
+
+
 @lru_cache(maxsize=1)
 def _client() -> OpenAI:
     """延迟创建并复用客户端，避免每一轮对话都重新建连接池。"""
@@ -46,27 +56,32 @@ def _client() -> OpenAI:
     return OpenAI(**options)
 
 
-def chat_once(messages: Sequence[Message]) -> ModelReply:
-    """把一组消息发给模型，返回文本、响应状态和本次用量。"""
+def chat_once(messages: Sequence[Message], instructions: str | None = None) -> ModelReply:
+    """把稳定指令和本轮对话分别交给模型，返回文本、状态和用量。"""
     model = os.getenv("OPENAI_MODEL", "").strip()
     if not model:
         raise RuntimeError("没有配置 OPENAI_MODEL。请在 code/.env 中填写模型名称。")
     if not messages:
         raise ValueError("messages 不能为空。")
+    system_prompt = instructions if instructions is not None else load_system_prompt()
+    if not system_prompt.strip():
+        raise ValueError("system prompt 不能为空。")
 
     # OpenAI Responses API 接收一组带 role 的输入消息。
     # 日志只记录结构和长度，不记录 API Key 或对话原文。
     logger.info(
-        "model_request model=%s message_count=%d roles=%s content_chars=%d",
+        "model_request model=%s message_count=%d roles=%s content_chars=%d instructions_chars=%d",
         model,
         len(messages),
         [message.role for message in messages],
         sum(len(message.content) for message in messages),
+        len(system_prompt),
     )
 
     started_at = perf_counter()
     response = _client().responses.create(
         model=model,
+        instructions=system_prompt,
         input=[{"role": message.role, "content": message.content} for message in messages],
     )
     elapsed_ms = round((perf_counter() - started_at) * 1000)
