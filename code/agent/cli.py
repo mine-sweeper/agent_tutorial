@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 from pathlib import Path
 
@@ -13,23 +14,31 @@ def _show_reply(reply) -> None:
     print(f"助手：{reply.text}")
     if reply.tool_calls:
         print(f"[本轮工具调用：{', '.join(reply.tool_calls)}]")
+    for step in reply.tool_trace:
+        print("[工具步骤] " + json.dumps(step, ensure_ascii=False))
     print(
         f"[completion_id={reply.completion_id} finish_reason={reply.finish_reason} "
         f"prompt_tokens={reply.prompt_tokens} completion_tokens={reply.completion_tokens}]"
     )
 
 
-def run_single(attachments: list[str]) -> None:
+def run_single(attachments: list[str], trace_tools: bool = False) -> None:
     user_text = input("你：").strip()
     if not user_text:
         print("请输入一些内容。")
         return
 
-    reply = chat_once([Message(role="user", content=user_text)], attachments=attachments)
+    reply = chat_once(
+        [Message(role="user", content=user_text)],
+        attachments=attachments,
+        trace_tools=trace_tools,
+    )
     _show_reply(reply)
 
 
-def run_chat(attachments: list[str], disable_tools: bool = False) -> None:
+def run_chat(
+    attachments: list[str], disable_tools: bool = False, trace_tools: bool = False
+) -> None:
     # 本地变量是本次终端会话的对话历史；程序退出后它就消失。
     history: list[Message] = []
     print("多轮对话已开始。输入 /exit 结束。")
@@ -56,7 +65,12 @@ def run_chat(attachments: list[str], disable_tools: bool = False) -> None:
         history.append(Message(role="user", content=user_text))
         try:
             request_turn = chat_text_only if disable_tools else chat_once
-            reply = request_turn(history, attachments=attachments)
+            if disable_tools:
+                reply = request_turn(history, attachments=attachments)
+            else:
+                reply = request_turn(
+                    history, attachments=attachments, trace_tools=trace_tools
+                )
         except Exception:
             # 当前请求失败时删去尚未得到回答的用户消息，允许用户重试。
             history.pop()
@@ -72,6 +86,11 @@ def main() -> None:
     subparsers = parser.add_subparsers(dest="command", required=True)
     for command in ("single", "chat"):
         command_parser = subparsers.add_parser(command)
+        command_parser.add_argument(
+            "--trace-tools",
+            action="store_true",
+            help="在终端显示每次工具调用的参数和结果；可能包含敏感内容",
+        )
         command_parser.add_argument(
             "--attachments",
             nargs="+",
@@ -93,9 +112,13 @@ def main() -> None:
 
     try:
         if args.command == "single":
-            run_single(args.attachments)
+            run_single(args.attachments, trace_tools=args.trace_tools)
         else:
-            run_chat(args.attachments, disable_tools=args.disable_tools)
+            run_chat(
+                args.attachments,
+                disable_tools=args.disable_tools,
+                trace_tools=args.trace_tools,
+            )
     except (KeyboardInterrupt, EOFError):
         print("\n已退出。")
     except Exception as exc:

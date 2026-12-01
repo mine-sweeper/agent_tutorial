@@ -1,5 +1,9 @@
 FROM python:3.12-slim
 
+RUN sed -i 's|http://deb.debian.org|https://mirrors.tuna.tsinghua.edu.cn|g' /etc/apt/sources.list.d/debian.sources \
+    && apt-get update && apt-get install -y --no-install-recommends bash curl ca-certificates ripgrep \
+    && rm -rf /var/lib/apt/lists/*
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
@@ -11,6 +15,5 @@ RUN pip install --no-cache-dir -r requirements.txt -i https://pypi.tuna.tsinghua
 COPY agent ./agent
 RUN mkdir -p /workspace/inputs /workspace/artifacts
 
-# 本章容器先保持运行，方便 docker compose exec 进入运行示例。
-# 后续增加 HTTP 服务时，可将这里改为 uvicorn 启动命令并映射服务端口。
+# 保持容器运行，方便 docker compose exec 进入运行示例。
 CMD ["sleep", "infinity"]

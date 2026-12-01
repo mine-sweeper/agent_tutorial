@@ -28,6 +28,7 @@ class ModelReply:
     prompt_tokens: int | None
     completion_tokens: int | None
     tool_calls: tuple[str, ...] = ()
+    tool_trace: tuple[dict[str, Any], ...] = ()
 
 
 def load_system_prompt() -> str:
@@ -101,12 +102,14 @@ def chat_once(
     messages: Sequence[Message],
     instructions: str | None = None,
     attachments: Sequence[str] = (),
+    trace_tools: bool = False,
 ) -> ModelReply:
     """运行一轮 Agent，并自动执行 API 返回的工具调用。"""
     request_messages = _build_request_messages(
         messages, instructions, attachments, tool_catalog_in_prompt=False
     )
     called_tools: list[str] = []
+    tool_trace: list[dict[str, Any]] = []
     prompt_tokens_total = 0
     completion_tokens_total = 0
     have_usage = False
@@ -141,6 +144,16 @@ def chat_once(
                 result = execute_tool(name, arguments)
             except (json.JSONDecodeError, TypeError, ValueError) as exc:
                 result = json.dumps({"error": str(exc)}, ensure_ascii=False)
+            if trace_tools:
+                tool_trace.append(
+                    {
+                        "round": round_number + 1,
+                        "call_id": call.id,
+                        "name": name,
+                        "arguments": call.function.arguments,
+                        "result": result,
+                    }
+                )
             request_messages.append(
                 {"role": "tool", "tool_call_id": call.id, "content": result}
             )
@@ -164,4 +177,5 @@ def chat_once(
         prompt_tokens=usage_values[0],
         completion_tokens=usage_values[1],
         tool_calls=tuple(called_tools),
+        tool_trace=tuple(tool_trace),
     )

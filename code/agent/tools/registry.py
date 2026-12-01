@@ -8,13 +8,16 @@ from typing import Any, Callable
 
 from agent.tools.files import TOOL_DEFINITIONS as FILE_TOOL_DEFINITIONS
 from agent.tools.files import TOOL_HANDLERS as FILE_TOOL_HANDLERS
+from agent.tools.exec import TOOL_DEFINITIONS as EXEC_TOOL_DEFINITIONS
+from agent.tools.exec import TOOL_HANDLERS as EXEC_TOOL_HANDLERS
 
 logger = logging.getLogger(__name__)
 
 # 新增一类工具时，合并它的定义列表和处理函数映射。
-TOOL_DEFINITIONS = [*FILE_TOOL_DEFINITIONS]
+TOOL_DEFINITIONS = [*FILE_TOOL_DEFINITIONS, *EXEC_TOOL_DEFINITIONS]
 TOOL_HANDLERS: dict[str, Callable[[dict[str, Any]], str]] = {
     **FILE_TOOL_HANDLERS,
+    **EXEC_TOOL_HANDLERS,
 }
 
 
