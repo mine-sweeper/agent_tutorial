@@ -16,6 +16,7 @@ WORKSPACE_DIR = Path("/workspace")
 COMMAND_TIMEOUT_SECONDS = 30
 MAX_COMMAND_CHARS = 20_000
 MAX_OUTPUT_BYTES = 8_000
+EXEC_SANDBOX = os.getenv("EXEC_SANDBOX", "false").lower() == "true"
 
 TOOL_DEFINITIONS = [
     {
@@ -66,6 +67,9 @@ def run_command(command: str) -> str:
     if len(command) > MAX_COMMAND_CHARS:
         raise ValueError(f"command 不能超过 {MAX_COMMAND_CHARS} 个字符。")
 
+    if EXEC_SANDBOX:
+        return _run_sandbox(command)
+
     with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
         process = subprocess.Popen(
             ["bash", "-lc", command],
@@ -103,6 +107,41 @@ def run_command(command: str) -> str:
             len(command), result["exit_code"], timed_out,
         )
         return json.dumps(result, ensure_ascii=False)
+
+
+def _run_sandbox(command: str) -> str:
+    """演示一次性容器的启动参数；实际部署应改由独立运行器创建容器。"""
+    image = os.getenv("EXEC_SANDBOX_IMAGE", "agent-tutorial-sandbox:latest")
+    invocation = [
+        "docker", "run", "--rm", "--network=none", "--read-only",
+        "--memory=256m", "--cpus=1", "--pids-limit=64",
+        "--cap-drop=ALL", "--security-opt=no-new-privileges",
+        "--tmpfs", "/tmp:rw,noexec,nosuid,size=32m",
+        "-v", f"{WORKSPACE_DIR}/inputs:/workspace/inputs:ro",
+        "-v", f"{WORKSPACE_DIR}/artifacts:/workspace/artifacts:rw",
+        "-w", "/workspace", image, "bash", "-lc", command,
+    ]
+    try:
+        completed = subprocess.run(
+            invocation, cwd=WORKSPACE_DIR, env={"PATH": os.environ.get("PATH", "")},
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            timeout=COMMAND_TIMEOUT_SECONDS, check=False,
+        )
+        timed_out = False
+    except subprocess.TimeoutExpired as exc:
+        return json.dumps({
+            "cwd": "/workspace", "exit_code": None, "stdout": "", "stderr": "沙盒命令超时。",
+            "timed_out": True, "stdout_truncated": False, "stderr_truncated": False,
+        }, ensure_ascii=False)
+    stdout = completed.stdout[:MAX_OUTPUT_BYTES]
+    stderr = completed.stderr[:MAX_OUTPUT_BYTES]
+    return json.dumps({
+        "cwd": "/workspace", "exit_code": completed.returncode,
+        "stdout": stdout.decode("utf-8", errors="replace"),
+        "stderr": stderr.decode("utf-8", errors="replace"), "timed_out": timed_out,
+        "stdout_truncated": len(completed.stdout) > MAX_OUTPUT_BYTES,
+        "stderr_truncated": len(completed.stderr) > MAX_OUTPUT_BYTES,
+    }, ensure_ascii=False)
 
 
 def _exec_tool(arguments: dict[str, Any]) -> str:
