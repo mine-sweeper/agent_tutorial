@@ -1,4 +1,4 @@
-"""命令行交互。以后增加 HTTP 服务时，保留 LLM 适配层即可复用模型调用。"""
+"""命令行交互入口。"""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import argparse
 import logging
 from pathlib import Path
 
-from agent.llm import Message, chat_once
+from agent.agent import Message, chat_once, chat_text_only
 
 
 def _show_reply(reply) -> None:
@@ -14,8 +14,8 @@ def _show_reply(reply) -> None:
     if reply.tool_calls:
         print(f"[本轮工具调用：{', '.join(reply.tool_calls)}]")
     print(
-        f"[response_id={reply.response_id} status={reply.status} "
-        f"input_tokens={reply.input_tokens} output_tokens={reply.output_tokens}]"
+        f"[completion_id={reply.completion_id} finish_reason={reply.finish_reason} "
+        f"prompt_tokens={reply.prompt_tokens} completion_tokens={reply.completion_tokens}]"
     )
 
 
@@ -29,10 +29,17 @@ def run_single(attachments: list[str]) -> None:
     _show_reply(reply)
 
 
-def run_chat(attachments: list[str]) -> None:
+def run_chat(attachments: list[str], disable_tools: bool = False) -> None:
     # 本地变量是本次终端会话的对话历史；程序退出后它就消失。
     history: list[Message] = []
     print("多轮对话已开始。输入 /exit 结束。")
+    if disable_tools:
+        try:
+            import readline
+        except ImportError as exc:
+            raise RuntimeError("当前终端不支持多行粘贴输入。") from exc
+        readline.parse_and_bind("set enable-bracketed-paste on")
+        print("可以粘贴多行消息，粘贴完成后按一次回车发送。")
 
     while True:
         try:
@@ -48,7 +55,8 @@ def run_chat(attachments: list[str]) -> None:
 
         history.append(Message(role="user", content=user_text))
         try:
-            reply = chat_once(history, attachments=attachments)
+            request_turn = chat_text_only if disable_tools else chat_once
+            reply = request_turn(history, attachments=attachments)
         except Exception:
             # 当前请求失败时删去尚未得到回答的用户消息，允许用户重试。
             history.pop()
@@ -69,8 +77,14 @@ def main() -> None:
             nargs="+",
             default=[],
             metavar="PATH",
-            help="本轮可读取的工作区相对路径，例如 inputs/weekend-events.md",
+            help="本轮可读取的一个或多个工作区相对路径，例如 inputs/a.md inputs/b.md",
         )
+        if command == "chat":
+            command_parser.add_argument(
+                "--disable-tools",
+                action="store_true",
+                help="禁用 Agent 工具调用；prompt 可手动提供工具清单，并支持粘贴多行内容",
+            )
     args = parser.parse_args()
     for path in args.attachments:
         relative_path = Path(path)
@@ -81,7 +95,7 @@ def main() -> None:
         if args.command == "single":
             run_single(args.attachments)
         else:
-            run_chat(args.attachments)
+            run_chat(args.attachments, disable_tools=args.disable_tools)
     except (KeyboardInterrupt, EOFError):
         print("\n已退出。")
     except Exception as exc:

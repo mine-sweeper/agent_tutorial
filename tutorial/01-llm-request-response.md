@@ -40,7 +40,7 @@
 
 在第二轮请求中，程序把这些消息一起发给模型。模型因此能看到前文，并围绕“它”继续回答。模型不会因为终端窗口还开着就自动知道之前说过什么；在本章的实现里，是程序保存了 `history`，并在每轮请求中重新发送它。
 
-这里的 `user`、`assistant`、`content` 是本示例所用 OpenAI Responses API 的具体表示。不同服务可能有不同字段或消息结构；“区分消息来源并提供必要上下文”是通用思路，字段名不是所有 API 的统一标准。
+这里的 `user`、`assistant`、`content` 是本示例所用 Chat Completions API 的具体表示。不同服务可能有不同字段或消息结构；“区分消息来源并提供必要上下文”是通用思路，字段名不是所有 API 的统一标准。
 
 ### 单轮和多轮有什么区别？
 
@@ -68,15 +68,15 @@
 
 ### 本教程用哪个 API？
 
-本章用 OpenAI Python SDK 调用 OpenAI Responses API。SDK 把 HTTP 请求和响应封装成 Python 对象；程序从 `response.output_text` 读取合并后的文本，并从 `response.usage` 读取用量。Responses API 的原始响应还有 `output` 数组，里面可能出现不同类型的项目，不能假定原始响应永远只有一个文本块。
+本教程示例使用 OpenAI Python SDK 的 Chat Completions API。程序调用 `client.chat.completions.create(...)`，从 `completion.choices[0].message.content` 读取第一条候选回答，并从 `completion.usage` 读取本次调用的 token 用量。非流式响应中的 `choices` 是候选回答列表；本例没有设置 `n`，所以只读取默认的第一条候选。
 
-这是一个具体实现示例，不代表所有 LLM 服务都有同样的 `responses.create`、`output_text` 或 `input_tokens` 字段。换 provider 时，需要对照它自己的文档替换适配层。
+这是一个 OpenAI-compatible 格式的具体实现示例，不代表所有 LLM 服务都有相同的请求或响应字段。换服务时，需要对照实际 API 文档替换适配层。
 
 ### 对照 Chat Completions 看请求和响应字段
 
 本节介绍的是 OpenAI-compatible API 的字段和格式；不同 API 的字段、参数支持和响应格式可能有差别，实际使用时请以所接入服务的 API 文档和实际返回为准。
 
-OpenAI 还提供 `openai.chat.completions.create`。它用 `messages` 表示对话，下面是一个简化的非流式请求：
+它用 `messages` 表示对话，下面是本教程代码采用的简化非流式请求：
 
 ```python
 completion = client.chat.completions.create(
@@ -144,7 +144,7 @@ print(usage.prompt_tokens, usage.completion_tokens, usage.total_tokens)
 - `finish_reason` 说明这条候选为什么结束。常见值有 `stop`（正常结束）、`length`（达到生成上限）、`tool_calls`（模型请求调用工具）和 `content_filter`。本章不执行工具，工具调用留到后续章节。
 - `usage.prompt_tokens`、`completion_tokens`、`total_tokens` 分别表示输入、生成输出和总 token 数。较新模型的 `completion_tokens` 可能也包含推理 token，因此它不一定等同于屏幕上可见文字的 token 数。
 
-当前示例代码用的是 Responses API，因此相近概念的字段名不同：Chat Completions 的 `messages` 对应 Responses 的 `input`；`prompt_tokens` / `completion_tokens` 对应 `input_tokens` / `output_tokens`；SDK 的 `response.output_text` 便于读取 Responses 的文本输出。两种 API 的响应结构并非一一对应：Chat Completions 的 `finish_reason` 不能简单替换成 Responses 的 `status`，而且 Responses 的 `output` 可以包含不同类型的输出项目。新项目可按 OpenAI 文档建议优先了解 Responses API；本节介绍 Chat Completions 是为了读懂它常见的请求和响应格式。
+本章运行代码与上面的 Chat Completions 格式一致：消息列表通过 `messages` 发出，回答从 `choices[0].message.content` 读取，用量通过 `usage.prompt_tokens` 和 `usage.completion_tokens` 查看。其他 API 的字段结构可能不同，使用时应以实际服务文档为准。
 
 ### `reasoning_content` 字段
 
@@ -262,5 +262,4 @@ history.append(Message(role="assistant", content=reply.text))
 
 ## 参考
 
-- [OpenAI 官方文档：Text generation](https://developers.openai.com/api/docs/guides/text) — Responses API、Python 调用、消息角色和响应文本说明。
 - [OpenAI 官方文档：Chat Completions API](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) — 请求字段、非流式响应、候选与用量字段。

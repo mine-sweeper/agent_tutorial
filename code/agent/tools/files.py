@@ -1,4 +1,4 @@
-"""Agent 文件工具：在工作区读取文件，并在 artifacts/ 中写入产物。"""
+"""文件工具的说明书和本地实现。"""
 
 from __future__ import annotations
 
@@ -11,6 +11,40 @@ logger = logging.getLogger(__name__)
 WORKSPACE_DIR = Path("/workspace").resolve()
 ARTIFACT_DIR = WORKSPACE_DIR / "artifacts"
 MAX_FILE_BYTES = 1_000_000
+
+TOOL_DEFINITIONS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "read_file",
+            "description": "读取 /workspace 下的 UTF-8 文本文件；path 使用相对路径。",
+            "parameters": {
+                "type": "object",
+                "properties": {"path": {"type": "string"}},
+                "required": ["path"],
+                "additionalProperties": False,
+            },
+            "strict": True,
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "write_file",
+            "description": "将文本写到 /workspace/artifacts/ 下；path 必须以 artifacts/ 开头。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "content": {"type": "string"},
+                },
+                "required": ["path", "content"],
+                "additionalProperties": False,
+            },
+            "strict": True,
+        },
+    },
+]
 
 
 def _workspace_path(path: str) -> Path:
@@ -39,7 +73,7 @@ def read_file(path: str) -> str:
 
 
 def write_file(path: str, content: str) -> str:
-    """写入 /workspace/artifacts 下的文件，文件名由调用方提供。"""
+    """写入 /workspace/artifacts 下的文件。"""
     target = _workspace_path(path)
     if not target.is_relative_to(ARTIFACT_DIR) or target == ARTIFACT_DIR:
         raise ValueError("write_file 只能写入 /workspace/artifacts/ 下的文件。")
@@ -51,23 +85,22 @@ def write_file(path: str, content: str) -> str:
     return json.dumps({"path": path, "written": True}, ensure_ascii=False)
 
 
-def execute_file_tool(name: str, arguments: dict[str, Any]) -> str:
-    """执行模型请求的文件工具，并将结果编码为工具返回值。"""
-    try:
-        if name == "read_file":
-            path = arguments.get("path")
-            if not isinstance(path, str):
-                raise ValueError("path 必须是字符串。")
-            return json.dumps(
-                {"path": path, "content": read_file(path)}, ensure_ascii=False
-            )
-        if name == "write_file":
-            path = arguments.get("path")
-            content = arguments.get("content")
-            if not isinstance(path, str) or not isinstance(content, str):
-                raise ValueError("path 和 content 都必须是字符串。")
-            return write_file(path, content)
-        raise ValueError(f"未提供此工具：{name}")
-    except (OSError, ValueError) as exc:
-        logger.info("tool_error name=%s error=%s", name, exc)
-        return json.dumps({"error": str(exc)}, ensure_ascii=False)
+def _read_file_tool(arguments: dict[str, Any]) -> str:
+    path = arguments.get("path")
+    if not isinstance(path, str):
+        raise ValueError("path 必须是字符串。")
+    return json.dumps({"path": path, "content": read_file(path)}, ensure_ascii=False)
+
+
+def _write_file_tool(arguments: dict[str, Any]) -> str:
+    path = arguments.get("path")
+    content = arguments.get("content")
+    if not isinstance(path, str) or not isinstance(content, str):
+        raise ValueError("path 和 content 都必须是字符串。")
+    return write_file(path, content)
+
+
+TOOL_HANDLERS = {
+    "read_file": _read_file_tool,
+    "write_file": _write_file_tool,
+}

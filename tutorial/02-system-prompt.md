@@ -77,19 +77,21 @@ system prompt（系统提示）就是应用随每次请求提供的一组长期�
 
 ### 2. 看它怎样进入请求
 
-在 `code/agent/llm.py` 中，`load_system_prompt()` 从 prompt 文件读取规则。`chat_once()` 将稳定规则放在 `instructions` 参数中，将对话历史作为 `input` 发送：
+在 `code/agent/llm.py` 中，`load_system_prompt()` 从 prompt 文件读取规则。`chat_once()` 把稳定规则放在 `messages` 的第一条 `system` 消息中，再按顺序附上本轮对话：
 
 ```python
-response = _client().responses.create(
+completion = _client().chat.completions.create(
     model=model,
-    instructions=system_prompt,
-    input=[{"role": message.role, "content": message.content} for message in messages],
+    messages=[
+        {"role": "system", "content": system_prompt},
+        *[{"role": message.role, "content": message.content} for message in messages],
+    ],
 )
 ```
 
-这个例子使用 OpenAI Responses API 的字段名。换用其他 provider 时，可能需要把长期指令放到不同字段或不同消息角色里；不要只改字段名就假定行为相同，应核对服务文档与实际请求。
+这个例子使用 OpenAI Chat Completions API。不同服务表达长期指令的字段或消息角色可能不同；换用其他 provider 时，应核对它的文档与实际请求。
 
-`instructions_chars` 日志只记录提示词字符数，不记录 prompt 内容。这样能检查本次请求是否带了指令，同时避免把整段规则或用户材料写进普通运行日志。字符数不是 token 数；token 用量仍以模型响应中的 usage 为准。
+`system_prompt_chars` 日志只记录提示词字符数，不记录 prompt 内容。这样能检查本次请求是否带了指令，同时避免把整段规则或用户材料写进普通运行日志。字符数不是 token 数；token 用量仍以模型响应中的 usage 为准。
 
 ### 3. 运行对比任务
 
@@ -104,7 +106,7 @@ docker compose exec agent python -m agent single
 
 这只是一个手动对比，不是严格控制变量的模型实验：模型服务可能有随机性，模型版本也可能变化。记录你观察到的差别，不要把单次结果夸大为普遍结论。
 
-从代码看，第一章只把对话历史传入模型，第二章还通过 `instructions` 传入了 prompt。重点是保持用户请求相同，并确认两种情况下请求结构的差别。
+从代码看，第一章只把对话历史传入模型，第二章还在 `messages` 开头加入了 `system` 消息。重点是保持用户请求相同，并确认两种情况下请求结构的差别。
 
 ### 4. 练习：给助手加一条规则
 
