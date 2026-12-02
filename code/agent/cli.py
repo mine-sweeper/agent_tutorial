@@ -8,6 +8,7 @@ import logging
 from pathlib import Path
 
 from agent.agent import Message, build_system_prompt, chat_once, chat_text_only, load_system_prompt
+from agent.context import ContextManager, ContextPolicy
 from agent.project_instructions import build_instructions
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
@@ -42,17 +43,20 @@ def run_single(
     project_dir: str | None = None,
     target_dirs: tuple[str, ...] = (".",),
     root_only: bool = False,
+    context: ContextManager | None = None,
 ) -> None:
     user_text = input("你：").strip()
     if not user_text:
         print("请输入一些内容。")
         return
 
+    context_options = {"context": context} if context is not None else {}
     reply = chat_once(
         [Message(role="user", content=user_text)],
         instructions=_load_instructions(project_dir, target_dirs, root_only),
         attachments=attachments,
         trace_tools=trace_tools,
+        **context_options,
     )
     _show_reply(reply)
 
@@ -64,6 +68,7 @@ def run_chat(
     project_dir: str | None = None,
     target_dirs: tuple[str, ...] = (".",),
     root_only: bool = False,
+    context: ContextManager | None = None,
 ) -> None:
     # 本地变量是本次终端会话的对话历史；程序退出后它就消失。
     history: list[Message] = []
@@ -92,12 +97,13 @@ def run_chat(
         try:
             instructions = _load_instructions(project_dir, target_dirs, root_only)
             request_turn = chat_text_only if disable_tools else chat_once
+            context_options = {"context": context} if context is not None else {}
             if disable_tools:
-                reply = request_turn(history, instructions=instructions, attachments=attachments)
+                reply = request_turn(history, instructions=instructions, attachments=attachments, **context_options)
             else:
                 reply = request_turn(
                     history, instructions=instructions,
-                    attachments=attachments, trace_tools=trace_tools
+                    attachments=attachments, trace_tools=trace_tools, **context_options
                 )
         except Exception:
             # 当前请求失败时删去尚未得到回答的用户消息，允许用户重试。
@@ -114,6 +120,15 @@ def main(argv: list[str] | None = None) -> None:
     subparsers = parser.add_subparsers(dest="command", required=True)
     for command in ("single", "chat"):
         command_parser = subparsers.add_parser(command)
+        command_parser.add_argument(
+            "--context-mode", choices=("full", "recent", "summary"),
+            help="启用上下文预算；full 保留全文，recent 裁剪旧轮次，summary 整理任务笔记",
+        )
+        command_parser.add_argument("--context-window", type=int, default=32_000, help="本地上下文预算窗口，不能超过模型实际容量")
+        command_parser.add_argument("--output-reserve", type=int, default=2_048, help="每次主请求的最大输出 token 数")
+        command_parser.add_argument("--context-margin", type=int, default=1_024, help="预算安全余量")
+        command_parser.add_argument("--keep-turns", type=int, default=2, help="整理后保留的完整历史轮数，不含当前任务")
+        command_parser.add_argument("--trace-context", action="store_true", help="显式显示完整请求与摘要输入，可能包含个人配置和材料正文")
         command_parser.add_argument(
             "--project-dir",
             metavar="PATH",
@@ -153,6 +168,8 @@ def main(argv: list[str] | None = None) -> None:
                 help="禁用 Agent 工具调用；prompt 可手动提供工具清单，并支持粘贴多行内容",
             )
     args = parser.parse_args(argv)
+    if args.trace_context and args.context_mode is None:
+        parser.error("--trace-context 需要同时指定 --context-mode。")
     for path in args.attachments:
         relative_path = Path(path)
         if relative_path.is_absolute() or ".." in relative_path.parts:
@@ -174,6 +191,13 @@ def main(argv: list[str] | None = None) -> None:
             "target_dirs": tuple(args.target_dirs),
             "root_only": args.root_only,
         }
+        if args.context_mode is not None:
+            instruction_options["context"] = ContextManager(ContextPolicy(
+                mode=args.context_mode, window=args.context_window,
+                output_reserve=args.output_reserve, safety_margin=args.context_margin,
+                keep_turns=args.keep_turns,
+                summary_tokens=min(768, args.output_reserve),
+            ), trace=args.trace_context)
         if args.command == "single":
             run_single(
                 args.attachments, trace_tools=args.trace_tools, **instruction_options

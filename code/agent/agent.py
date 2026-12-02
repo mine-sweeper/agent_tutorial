@@ -9,6 +9,7 @@ from pathlib import Path
 from time import perf_counter
 from typing import Any, Sequence
 
+from agent.context import ContextManager
 from agent.llm import create_chat_completion
 from agent.tools import TOOL_DEFINITIONS, execute_tool
 
@@ -101,13 +102,36 @@ def chat_text_only(
     messages: Sequence[Message],
     instructions: str | None = None,
     attachments: Sequence[str] = (),
+    context: ContextManager | None = None,
 ) -> ModelReply:
     """只发送普通对话，不向 API 提供函数工具定义。"""
     request_messages = _build_request_messages(
         messages, instructions, attachments, tool_catalog_in_prompt=True
     )
-    completion = create_chat_completion(request_messages)
-    return _model_reply(completion)
+    before = _summary_usage(context)
+    options = {}
+    if context is not None:
+        request_messages = context.prepare(request_messages, (), create_chat_completion)
+        options["max_tokens"] = context.policy.output_reserve
+    completion = create_chat_completion(request_messages, **options)
+    reply = _model_reply(completion)
+    extra_prompt, extra_completion = _summary_delta(context, before)
+    return ModelReply(
+        text=reply.text, completion_id=reply.completion_id, finish_reason=reply.finish_reason,
+        prompt_tokens=(reply.prompt_tokens or 0) + extra_prompt if reply.prompt_tokens is not None or extra_prompt else None,
+        completion_tokens=(reply.completion_tokens or 0) + extra_completion if reply.completion_tokens is not None or extra_completion else None,
+    )
+
+
+def _summary_usage(context: ContextManager | None) -> tuple[int, int]:
+    if context is None:
+        return (0, 0)
+    return context.summary_prompt_tokens, context.summary_completion_tokens
+
+
+def _summary_delta(context: ContextManager | None, before: tuple[int, int]) -> tuple[int, int]:
+    after = _summary_usage(context)
+    return after[0] - before[0], after[1] - before[1]
 
 
 def chat_once(
@@ -115,6 +139,7 @@ def chat_once(
     instructions: str | None = None,
     attachments: Sequence[str] = (),
     trace_tools: bool = False,
+    context: ContextManager | None = None,
 ) -> ModelReply:
     """运行一轮 Agent，并自动执行 API 返回的工具调用。"""
     request_messages = _build_request_messages(
@@ -126,9 +151,15 @@ def chat_once(
     completion_tokens_total = 0
     have_usage = False
     started_at = perf_counter()
+    before = _summary_usage(context)
 
     for round_number in range(9):
-        completion = create_chat_completion(request_messages, tools=TOOL_DEFINITIONS)
+        selected_messages = request_messages
+        options = {}
+        if context is not None:
+            selected_messages = context.prepare(request_messages, TOOL_DEFINITIONS, create_chat_completion)
+            options["max_tokens"] = context.policy.output_reserve
+        completion = create_chat_completion(selected_messages, tools=TOOL_DEFINITIONS, **options)
         if not completion.choices:
             raise RuntimeError("模型响应中没有候选回答。")
 
@@ -179,6 +210,10 @@ def chat_once(
 
     elapsed_ms = round((perf_counter() - started_at) * 1000)
     logger.info("agent_turn elapsed_ms=%d tool_calls=%s", elapsed_ms, called_tools)
+    extra_prompt, extra_completion = _summary_delta(context, before)
+    prompt_tokens_total += extra_prompt
+    completion_tokens_total += extra_completion
+    have_usage = have_usage or bool(extra_prompt or extra_completion)
     usage_values = (
         (prompt_tokens_total, completion_tokens_total) if have_usage else (None, None)
     )

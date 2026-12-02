@@ -66,6 +66,25 @@ class CLIInstructionsTest(unittest.TestCase):
         self.assertEqual(kwargs["attachments"], ["inputs/a.md", "inputs/b.md"])
         self.assertTrue(kwargs["trace_tools"])
 
+    def test_context_flags_keep_root_only_and_reuse_manager_across_turns(self) -> None:
+        with patch("builtins.input", side_effect=["预算180元", "改成150元", "/exit"]), patch.object(
+            cli, "chat_once", return_value=reply()
+        ) as model:
+            cli.main(["chat", "--context-mode", "summary", "--keep-turns", "1", "--trace-context"])
+        self.assertEqual(model.call_count, 2)
+        first, second = [call.kwargs for call in model.call_args_list]
+        self.assertIs(first["context"], second["context"])
+        self.assertEqual(first["context"].policy.keep_turns, 1)
+        self.assertTrue(first["context"].trace)
+        self.assertEqual([r["kind"] for r in payload(first["instructions"])["instructions"]], ["workspace"])
+
+    def test_invalid_context_policy_stops_before_input(self) -> None:
+        with patch("builtins.input") as read, patch.object(cli, "chat_once") as model:
+            with self.assertRaises(SystemExit):
+                cli.main(["single", "--context-mode", "summary", "--context-window", "10"])
+        read.assert_not_called()
+        model.assert_not_called()
+
     def test_project_mode_and_root_only_comparison(self) -> None:
         for root_only, expected in ((False, ["workspace", "project"]), (True, ["workspace"])):
             with self.subTest(root_only=root_only), patch("builtins.input", return_value="项目任务"), patch.object(
