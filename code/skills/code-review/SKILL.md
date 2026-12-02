@@ -18,7 +18,7 @@ description: >-
 2. 读取 diff 和相关的改动前后文件，区分新增缺陷与原本已有的问题。不把整份项目逐文件读完。
 3. 读取 [检查清单](references/checklist.md)，按改动涉及的行为核对。只有看到测试通过不足以证明边界情况正确。
 4. 读取相关测试；对怀疑的问题用最小输入复现，记录命令、实际返回与预期。复现文件放在 artifacts/，不要改输入材料。
-5. 需要机器可定位的代码行时，运行 `python skills/code-review/scripts/number_lines.py <文件路径>`。相对于本 Skill 的脚本路径是 scripts/number_lines.py；exec 从工作区根启动。
+5. 需要机器可定位的代码行时，运行 `python /workspace/skills/code-review/scripts/number_lines.py <文件路径>`。相对于本 Skill 的脚本路径是 scripts/number_lines.py；公共脚本使用绝对路径，待检查文件使用当前会话内的路径。
 6. 有证据的问题按 [报告模板](assets/report-template.md) 输出，标明被审查版本的文件和行号、触发条件、预期与实际行为、依据和修复方向。
 
 ## 输出与停止条件

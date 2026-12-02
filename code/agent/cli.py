@@ -11,6 +11,7 @@ from agent.agent import Message, build_system_prompt, chat_once, chat_text_only,
 from agent.context import ContextManager, ContextPolicy
 from agent.project_instructions import build_instructions
 from agent.skills import render_skill_catalog
+from agent.sessions import Session
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
 
@@ -20,16 +21,28 @@ def _load_instructions(
     target_dirs: tuple[str, ...],
     root_only: bool,
     disable_skills: bool = False,
+    session: Session | None = None,
 ) -> str:
     base_prompt = load_system_prompt()
     if not disable_skills:
         catalog = render_skill_catalog(WORKSPACE_ROOT)
         if catalog:
             base_prompt += "\n\n" + catalog
+    if session is not None:
+        base_prompt += "\n\n" + session.scope.prompt()
     return build_instructions(
-        base_prompt, WORKSPACE_ROOT, project_dir, target_dirs,
+        base_prompt, session.root if session is not None else WORKSPACE_ROOT, project_dir, target_dirs,
         include_project_rules=not root_only,
+        workspace_config_root=WORKSPACE_ROOT if session is not None else None,
     )
+
+
+def _save_turn(session: Session | None, history: list[Message], context: ContextManager | None) -> None:
+    if session is not None:
+        session.state["history"] = [{"role": m.role, "content": m.content} for m in history]
+        session.state["context"] = context.to_state() if context is not None else None
+        session.save()
+        logging.info("session_save session_id=%s history_messages=%d", session.id, len(history))
 
 
 def _show_reply(reply) -> None:
@@ -52,6 +65,7 @@ def run_single(
     root_only: bool = False,
     context: ContextManager | None = None,
     disable_skills: bool = False,
+    session: Session | None = None,
 ) -> None:
     user_text = input("你：").strip()
     if not user_text:
@@ -59,13 +73,17 @@ def run_single(
         return
 
     context_options = {"context": context} if context is not None else {}
+    history = [Message(**m) for m in session.state["history"]] if session is not None else []
+    history.append(Message(role="user", content=user_text))
     reply = chat_once(
-        [Message(role="user", content=user_text)],
-        instructions=_load_instructions(project_dir, target_dirs, root_only, disable_skills),
+        history,
+        instructions=_load_instructions(project_dir, target_dirs, root_only, disable_skills, session),
         attachments=attachments,
         trace_tools=trace_tools,
         **context_options,
     )
+    history.append(Message(role="assistant", content=reply.text))
+    _save_turn(session, history, context)
     _show_reply(reply)
 
 
@@ -78,9 +96,9 @@ def run_chat(
     root_only: bool = False,
     context: ContextManager | None = None,
     disable_skills: bool = False,
+    session: Session | None = None,
 ) -> None:
-    # 本地变量是本次终端会话的对话历史；程序退出后它就消失。
-    history: list[Message] = []
+    history = [Message(**m) for m in session.state["history"]] if session is not None else []
     print("多轮对话已开始。输入 /exit 结束。")
     if disable_tools:
         try:
@@ -105,7 +123,7 @@ def run_chat(
         history.append(Message(role="user", content=user_text))
         try:
             instructions = _load_instructions(
-                project_dir, target_dirs, root_only, disable_skills or disable_tools
+                project_dir, target_dirs, root_only, disable_skills or disable_tools, session
             )
             request_turn = chat_text_only if disable_tools else chat_once
             context_options = {"context": context} if context is not None else {}
@@ -121,8 +139,9 @@ def run_chat(
             history.pop()
             raise
 
-        _show_reply(reply)
         history.append(Message(role="assistant", content=reply.text))
+        _save_turn(session, history, context)
+        _show_reply(reply)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -131,6 +150,7 @@ def main(argv: list[str] | None = None) -> None:
     subparsers = parser.add_subparsers(dest="command", required=True)
     for command in ("single", "chat"):
         command_parser = subparsers.add_parser(command)
+        command_parser.add_argument("--resume", metavar="UUID", help="继续已有会话；未提供时由 Harness 新建会话并生成 UUID")
         command_parser.add_argument(
             "--context-mode", choices=("full", "recent", "summary"),
             help="启用上下文预算；full 保留全文，recent 裁剪旧轮次，summary 整理任务笔记",
@@ -139,6 +159,7 @@ def main(argv: list[str] | None = None) -> None:
         command_parser.add_argument("--output-reserve", type=int, default=2_048, help="每次主请求的最大输出 token 数")
         command_parser.add_argument("--context-margin", type=int, default=1_024, help="预算安全余量")
         command_parser.add_argument("--keep-turns", type=int, default=2, help="整理后保留的完整历史轮数，不含当前任务")
+        command_parser.add_argument("--summary-tokens", type=int, help="与 --context-mode 一起设置摘要输出上限；默认 min(768, output-reserve)")
         command_parser.add_argument("--trace-context", action="store_true", help="显式显示完整请求与摘要输入，可能包含个人配置和材料正文")
         command_parser.add_argument(
             "--disable-skills", action="store_true",
@@ -147,12 +168,12 @@ def main(argv: list[str] | None = None) -> None:
         command_parser.add_argument(
             "--project-dir",
             metavar="PATH",
-            help="本轮项目目录，相对工作区；未指定时只加载通用根规则",
+            help="本轮项目目录，相对当前会话工作区；未指定时沿用会话设置或只加载通用根规则",
         )
         command_parser.add_argument(
             "--target-dirs",
             nargs="+",
-            default=["."],
+            default=None,
             metavar="DIR",
             help="相对项目根的任务目录；加载它们的祖先和局部 AGENTS.md",
         )
@@ -174,7 +195,7 @@ def main(argv: list[str] | None = None) -> None:
             nargs="+",
             default=[],
             metavar="PATH",
-            help="本轮可读取的一个或多个工作区相对路径，例如 inputs/a.md inputs/b.md",
+            help="新会话从原始 inputs/ 复制的附件，例如 inputs/a.md inputs/b.md；已有会话沿用副本",
         )
         if command == "chat":
             command_parser.add_argument(
@@ -182,51 +203,75 @@ def main(argv: list[str] | None = None) -> None:
                 action="store_true",
                 help="禁用 Agent 工具调用；prompt 可手动提供工具清单，并支持粘贴多行内容",
             )
+    lifecycle = subparsers.add_parser("session", help="归档或取消归档已有 Session")
+    lifecycle.add_argument("action", choices=("archive", "unarchive"))
+    lifecycle.add_argument("session_id")
     args = parser.parse_args(argv)
-    if args.trace_context and args.context_mode is None:
-        parser.error("--trace-context 需要同时指定 --context-mode。")
+    if args.command == "session":
+        try:
+            Session(WORKSPACE_ROOT, args.session_id).archive(args.action == "archive")
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
+        print(f"Session {args.session_id}: {args.action}")
+        return
     for path in args.attachments:
         relative_path = Path(path)
         if relative_path.is_absolute() or ".." in relative_path.parts:
             parser.error("--attachments 只接受工作区内的相对路径。")
 
     try:
-        if args.print_system_prompt:
-            instructions = _load_instructions(
-                args.project_dir, tuple(args.target_dirs), args.root_only,
-                args.disable_skills or getattr(args, "disable_tools", False),
-            )
-            print(build_system_prompt(
-                instructions=instructions,
-                attachments=args.attachments,
-                tool_catalog_in_prompt=getattr(args, "disable_tools", False),
-            ), end="")
-            return
-        instruction_options = {
-            "project_dir": args.project_dir,
-            "target_dirs": tuple(args.target_dirs),
-            "root_only": args.root_only,
-        }
-        if args.disable_skills:
-            instruction_options["disable_skills"] = True
+        # 先校验预算，再创建会话；明确指定 mode 时使用新策略重建上下文选择状态。
+        context = None
         if args.context_mode is not None:
-            instruction_options["context"] = ContextManager(ContextPolicy(
-                mode=args.context_mode, window=args.context_window,
-                output_reserve=args.output_reserve, safety_margin=args.context_margin,
-                keep_turns=args.keep_turns,
-                summary_tokens=min(768, args.output_reserve),
+            context = ContextManager(ContextPolicy(
+                mode=args.context_mode, window=args.context_window, output_reserve=args.output_reserve,
+                safety_margin=args.context_margin, keep_turns=args.keep_turns,
+                summary_tokens=args.summary_tokens if args.summary_tokens is not None else min(768, args.output_reserve),
             ), trace=args.trace_context)
-        if args.command == "single":
-            run_single(
-                args.attachments, trace_tools=args.trace_tools, **instruction_options
-            )
-        else:
-            run_chat(
-                args.attachments,
-                disable_tools=args.disable_tools,
-                trace_tools=args.trace_tools,
-                **instruction_options,
-            )
+        session = Session.resume(WORKSPACE_ROOT, args.resume) if args.resume is not None else Session.create(WORKSPACE_ROOT)
+        with session.activate(args.attachments):
+            if args.context_mode is None and session.state["context"] is not None:
+                context = ContextManager.from_state(session.state["context"], trace=args.trace_context)
+            if args.trace_context and context is None:
+                parser.error("--trace-context 需要指定 --context-mode，或继续已有上下文策略的 Session。")
+            project = session.state["project"] or {
+                "project_dir": None, "target_dirs": ["."], "root_only": False}
+            if args.project_dir is not None:
+                project = {"project_dir": args.project_dir, "target_dirs": args.target_dirs or ["."],
+                           "root_only": args.root_only}
+            else:
+                if args.target_dirs is not None:
+                    if project["project_dir"] is None:
+                        raise ValueError("没有项目时不能指定项目内的任务目录。")
+                    project = {**project, "target_dirs": args.target_dirs}
+                if args.root_only:
+                    project = {**project, "root_only": True}
+            session.state["project"] = project
+            instruction_options = {
+                "project_dir": project["project_dir"], "target_dirs": tuple(project["target_dirs"]),
+                "root_only": project["root_only"], "session": session,
+            }
+            if args.disable_skills:
+                instruction_options["disable_skills"] = True
+            if context is not None:
+                instruction_options["context"] = context
+            attachments = session.state["attachments"]
+            if args.print_system_prompt:
+                instructions = _load_instructions(
+                    project["project_dir"], tuple(project["target_dirs"]), project["root_only"],
+                    args.disable_skills or getattr(args, "disable_tools", False), session,
+                )
+                print(build_system_prompt(
+                    instructions=instructions, attachments=attachments,
+                    tool_catalog_in_prompt=getattr(args, "disable_tools", False),
+                ), end="")
+                return
+            print(f"[Session: {session.id} 工作区: {session.root}]")
+            if args.command == "single":
+                run_single(attachments, trace_tools=args.trace_tools, **instruction_options)
+            else:
+                run_chat(attachments, disable_tools=args.disable_tools,
+                         trace_tools=args.trace_tools, **instruction_options)
     except (KeyboardInterrupt, EOFError):
         print("\n已退出。")
     except Exception as exc:

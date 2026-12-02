@@ -12,6 +12,9 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+from uuid import uuid4
+
+from agent.sessions import Session
 
 # 只替代模型传输模块，CLI 和实际指令加载器参与测试。
 fake_llm = types.ModuleType("agent.llm")
@@ -45,6 +48,9 @@ class CLIInstructionsTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.workspace = Path(temporary.name)
         (self.workspace / "AGENTS.md").write_text("通用用户偏好", encoding="utf-8")
+        (self.workspace / "inputs").mkdir()
+        for name in ("a.md", "b.md"):
+            (self.workspace / "inputs" / name).write_text("测试附件", encoding="utf-8")
         self.project = self.workspace / "artifacts/demo"
         (self.project / "src").mkdir(parents=True)
         (self.project / "AGENTS.md").write_text("项目测试要求", encoding="utf-8")
@@ -70,11 +76,12 @@ class CLIInstructionsTest(unittest.TestCase):
         with patch("builtins.input", side_effect=["预算180元", "改成150元", "/exit"]), patch.object(
             cli, "chat_once", return_value=reply()
         ) as model:
-            cli.main(["chat", "--context-mode", "summary", "--keep-turns", "1", "--trace-context"])
+            cli.main(["chat", "--context-mode", "summary", "--keep-turns", "1", "--summary-tokens", "1024", "--trace-context"])
         self.assertEqual(model.call_count, 2)
         first, second = [call.kwargs for call in model.call_args_list]
         self.assertIs(first["context"], second["context"])
         self.assertEqual(first["context"].policy.keep_turns, 1)
+        self.assertEqual(first["context"].policy.summary_tokens, 1024)
         self.assertTrue(first["context"].trace)
         self.assertEqual([r["kind"] for r in payload(first["instructions"])["instructions"]], ["workspace"])
 
@@ -140,7 +147,9 @@ class CLIInstructionsTest(unittest.TestCase):
                 "--target-dirs", "src", "--root-only",
             ])
         self.assertEqual(run.call_args.args[0], ["inputs/a.md", "inputs/b.md"])
-        self.assertEqual(run.call_args.kwargs, {
+        kwargs = dict(run.call_args.kwargs)
+        self.assertIsInstance(kwargs.pop("session"), Session)
+        self.assertEqual(kwargs, {
             "disable_tools": True, "trace_tools": True, "project_dir": "artifacts/demo",
             "target_dirs": ("src",), "root_only": True,
         })
@@ -159,7 +168,14 @@ class CLIInstructionsTest(unittest.TestCase):
             )],
             usage=SimpleNamespace(prompt_tokens=1, completion_tokens=1),
         )
-        for flags in cases:
+        for index, flags in enumerate(cases):
+            session_id = str(uuid4())
+            session = Session(self.workspace, session_id)
+            with session.activate(["inputs/a.md"] if "--attachments" in flags else []):
+                project = session.root / "artifacts/demo/src"
+                project.mkdir(parents=True)
+                (project.parent / "AGENTS.md").write_text("项目测试要求", encoding="utf-8")
+            flags = [*flags, "--resume", session_id]
             with self.subTest(flags=flags), patch.object(
                 agent_module, "create_chat_completion", return_value=completion
             ) as model:

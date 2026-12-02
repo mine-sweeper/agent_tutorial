@@ -32,6 +32,7 @@ def load_rules(
     project_dir: str | None = None,
     target_dirs: tuple[str, ...] = (".",),
     include_project_rules: bool = True,
+    workspace_config_root: Path | None = None,
 ) -> tuple[list[dict], list[dict]]:
     workspace = workspace_root.resolve(strict=True)
     if not workspace.is_dir():
@@ -44,7 +45,8 @@ def load_rules(
                 raise ValueError("候选指令文件过多，请缩小任务范围")
             candidates.append((path, kind, scope))
 
-    add(_checked_path(workspace, Path("AGENTS.md")), "workspace", ".")
+    config_root = workspace_config_root.resolve(strict=True) if workspace_config_root is not None else workspace
+    add(_checked_path(config_root, Path("AGENTS.md")), "workspace", ".")
     if project_dir is None and target_dirs not in ((), (".",)):
         raise ValueError("没有项目时不能指定项目内的任务目录")
     if project_dir is not None:
@@ -107,6 +109,7 @@ def build_instructions(
     project_dir: str | None = None,
     target_dirs: tuple[str, ...] = (".",),
     include_project_rules: bool = True,
+    workspace_config_root: Path | None = None,
 ) -> str:
     """每轮重新加载规则；普通日志仅记录元数据。"""
     rules, trace = load_rules(
@@ -114,6 +117,7 @@ def build_instructions(
         project_dir=project_dir,
         target_dirs=target_dirs,
         include_project_rules=include_project_rules,
+        workspace_config_root=workspace_config_root,
     )
     for entry in trace:
         logger.info("instruction_load %s", json.dumps(entry, ensure_ascii=False))

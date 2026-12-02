@@ -67,7 +67,7 @@ class AgentLoopTest(unittest.TestCase):
         ]
 
         with tempfile.TemporaryDirectory() as workspace:
-            with patch.object(exec_module, "WORKSPACE_DIR", Path(workspace)):
+            with patch.object(exec_module, "WORKSPACE_DIR", Path(workspace)), patch.object(exec_module, "EXEC_SANDBOX", False):
                 with patch.object(
                     agent_module, "create_chat_completion", side_effect=responses
                 ) as model:

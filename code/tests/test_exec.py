@@ -20,6 +20,9 @@ class ExecToolTest(unittest.TestCase):
         workspace_patch = patch.object(exec_module, "WORKSPACE_DIR", workspace)
         workspace_patch.start()
         self.addCleanup(workspace_patch.stop)
+        sandbox_patch = patch.object(exec_module, "EXEC_SANDBOX", False)
+        sandbox_patch.start()
+        self.addCleanup(sandbox_patch.stop)
 
     def call(self, command: str) -> dict:
         return json.loads(execute_tool("exec", {"command": command}))

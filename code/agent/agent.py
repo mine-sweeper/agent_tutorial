@@ -197,6 +197,7 @@ def chat_once(
                         "result": result,
                     }
                 )
+                logger.info("tool_detail %s", json.dumps(tool_trace[-1], ensure_ascii=False))
             request_messages.append(
                 {"role": "tool", "tool_call_id": call.id, "content": result}
             )

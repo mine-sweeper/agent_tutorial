@@ -1,15 +1,18 @@
 services:
   agent:
     build: .
+    user: "${AGENT_UID:-0}:${AGENT_GID:-0}"
     environment:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
-      EXEC_SANDBOX: ${EXEC_SANDBOX:-false}
+      EXEC_SANDBOX: ${EXEC_SANDBOX:-true}
     volumes:
       - ./inputs:/workspace/inputs:ro
       - ./AGENTS.md:/workspace/AGENTS.md:ro
       - ./skills:/workspace/skills:ro
+      - ./sessions:/workspace/sessions
+      - ./.session-state:/workspace/.session-state
     stdin_open: true
     tty: true
     security_opt:

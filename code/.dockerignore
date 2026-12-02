@@ -1,0 +1,5 @@
+.env
+sessions
+.session-state
+artifacts
+**/__pycache__

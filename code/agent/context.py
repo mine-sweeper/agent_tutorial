@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any, Callable, Sequence
 
 logger = logging.getLogger(__name__)
@@ -75,7 +75,7 @@ def parse_notes(text: str) -> dict:
 
 
 class ContextManager:
-    """复用在同一份只追加的对话历史上；原始历史留在调用方，不写入磁盘。"""
+    """复用在同一份只追加的对话历史上；持久化由 Session 调用方负责。"""
 
     def __init__(self, policy: ContextPolicy, trace: bool = False):
         self.policy = policy
@@ -86,6 +86,24 @@ class ContextManager:
         self.summary_calls = 0
         self.summary_prompt_tokens = 0
         self.summary_completion_tokens = 0
+
+    def to_state(self) -> dict:
+        return {"policy": asdict(self.policy), "removed": self.removed, "notes": self.notes,
+                "prefix_digest": self._prefix_digest, "summary_calls": self.summary_calls,
+                "summary_prompt_tokens": self.summary_prompt_tokens,
+                "summary_completion_tokens": self.summary_completion_tokens}
+
+    @classmethod
+    def from_state(cls, state: dict, trace: bool = False) -> ContextManager:
+        manager = cls(ContextPolicy(**state["policy"]), trace=trace)
+        for key in ("removed", "summary_calls", "summary_prompt_tokens", "summary_completion_tokens"):
+            value = state[key]
+            if type(value) is not int or value < 0:
+                raise ValueError("保存的上下文计数无效。")
+            setattr(manager, key, value)
+        manager.notes = parse_notes(encode(state["notes"])) if state["notes"] is not None else None
+        manager._prefix_digest = state["prefix_digest"]
+        return manager
 
     def _summary_message(self) -> list[dict]:
         if self.notes is None:

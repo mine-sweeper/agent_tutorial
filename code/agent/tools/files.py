@@ -8,6 +8,8 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from agent.workspace import current_scope
+
 logger = logging.getLogger(__name__)
 WORKSPACE_DIR = Path("/workspace").resolve()
 ARTIFACT_DIR = WORKSPACE_DIR / "artifacts"
@@ -18,7 +20,7 @@ TOOL_DEFINITIONS = [
         "type": "function",
         "function": {
             "name": "read_file",
-            "description": "读取 /workspace 下的 UTF-8 文本文件；path 使用相对路径。",
+            "description": "读取当前会话的 UTF-8 文本文件；path 使用相对路径。skills/... 读取只读公共 Skill。",
             "parameters": {
                 "type": "object",
                 "properties": {"path": {"type": "string"}},
@@ -32,7 +34,7 @@ TOOL_DEFINITIONS = [
         "type": "function",
         "function": {
             "name": "write_file",
-            "description": "将文本写到 /workspace/artifacts/ 下；path 必须以 artifacts/ 开头。",
+            "description": "将文本写到当前会话的 artifacts/ 下；path 必须以 artifacts/ 开头。",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -49,6 +51,9 @@ TOOL_DEFINITIONS = [
 
 
 def _workspace_path(path: str) -> Path:
+    scope = current_scope()
+    if scope is not None:
+        return scope.resolve(path)
     relative_path = Path(path)
     if relative_path.is_absolute() or ".." in relative_path.parts:
         raise ValueError("path 必须是工作区内的相对路径。")
@@ -59,7 +64,7 @@ def _workspace_path(path: str) -> Path:
 
 
 def read_file(path: str) -> str:
-    """读取 /workspace 下不超过 1 MB 的 UTF-8 文本文件。"""
+    """读取允许范围内不超过 1 MB 的 UTF-8 文本文件。"""
     target = _workspace_path(path)
     if not target.is_file():
         raise ValueError(f"找不到文件：{path}")
@@ -79,9 +84,10 @@ def read_file(path: str) -> str:
 
 
 def write_file(path: str, content: str) -> str:
-    """写入 /workspace/artifacts 下的文件。"""
-    target = _workspace_path(path)
-    if not target.is_relative_to(ARTIFACT_DIR) or target == ARTIFACT_DIR:
+    """有 Session 时只允许写当前 Session 的 artifacts/。"""
+    scope = current_scope()
+    target = scope.resolve(path, write=True) if scope is not None else _workspace_path(path)
+    if scope is None and (not target.is_relative_to(ARTIFACT_DIR) or target == ARTIFACT_DIR):
         raise ValueError("write_file 只能写入 /workspace/artifacts/ 下的文件。")
     if len(content.encode("utf-8")) > MAX_FILE_BYTES:
         raise ValueError("输出文件超过 1 MB 上限。")
