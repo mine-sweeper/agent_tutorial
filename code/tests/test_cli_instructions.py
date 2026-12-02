@@ -1,0 +1,130 @@
+"""验证现有 single/chat 入口加载分级规则，保留附件与禁用工具模式。"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import types
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+# 只替代模型传输模块，CLI 和实际指令加载器参与测试。
+fake_llm = types.ModuleType("agent.llm")
+fake_llm.create_chat_completion = lambda *args, **kwargs: None
+previous_llm = sys.modules.get("agent.llm")
+sys.modules["agent.llm"] = fake_llm
+try:
+    from agent import cli
+finally:
+    if previous_llm is None:
+        del sys.modules["agent.llm"]
+    else:
+        sys.modules["agent.llm"] = previous_llm
+
+
+def reply():
+    return SimpleNamespace(
+        text="完成", tool_calls=(), tool_trace=(), completion_id="test",
+        finish_reason="stop", prompt_tokens=1, completion_tokens=1,
+    )
+
+
+def payload(instructions):
+    return json.loads(instructions.split("# 本轮工作区与项目指令\n", 1)[1])
+
+
+class CLIInstructionsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.workspace = Path(temporary.name)
+        (self.workspace / "AGENTS.md").write_text("通用用户偏好", encoding="utf-8")
+        self.project = self.workspace / "artifacts/demo"
+        (self.project / "src").mkdir(parents=True)
+        (self.project / "AGENTS.md").write_text("项目测试要求", encoding="utf-8")
+        workspace_patch = patch.object(cli, "WORKSPACE_ROOT", self.workspace)
+        workspace_patch.start()
+        self.addCleanup(workspace_patch.stop)
+        output = contextlib.redirect_stdout(io.StringIO())
+        output.__enter__()
+        self.addCleanup(output.__exit__, None, None, None)
+
+    def test_single_loads_root_by_default_and_keeps_attachments(self) -> None:
+        with patch("builtins.input", return_value="普通问题"), patch.object(
+            cli, "chat_once", return_value=reply()
+        ) as model:
+            cli.run_single(["inputs/a.md", "inputs/b.md"], trace_tools=True)
+        kwargs = model.call_args.kwargs
+        self.assertTrue(kwargs["instructions"].startswith(cli.load_system_prompt()))
+        self.assertEqual([r["kind"] for r in payload(kwargs["instructions"])["instructions"]], ["workspace"])
+        self.assertEqual(kwargs["attachments"], ["inputs/a.md", "inputs/b.md"])
+        self.assertTrue(kwargs["trace_tools"])
+
+    def test_project_mode_and_root_only_comparison(self) -> None:
+        for root_only, expected in ((False, ["workspace", "project"]), (True, ["workspace"])):
+            with self.subTest(root_only=root_only), patch("builtins.input", return_value="项目任务"), patch.object(
+                cli, "chat_once", return_value=reply()
+            ) as model:
+                cli.run_single([], project_dir="artifacts/demo", target_dirs=("src",), root_only=root_only)
+            context = payload(model.call_args.kwargs["instructions"])
+            self.assertEqual(context["project_dir"], "artifacts/demo")
+            self.assertEqual([r["kind"] for r in context["instructions"]], expected)
+
+    def test_chat_reloads_root_and_project_between_user_turns(self) -> None:
+        snapshots = []
+
+        def model(messages, **kwargs):
+            snapshots.append(kwargs["instructions"])
+            (self.workspace / "AGENTS.md").write_text("更新后的用户偏好", encoding="utf-8")
+            (self.project / "AGENTS.md").write_text("更新后的项目要求", encoding="utf-8")
+            return reply()
+
+        with patch("builtins.input", side_effect=["第一轮", "第二轮", "/exit"]), patch.object(
+            cli, "chat_once", side_effect=model
+        ):
+            cli.run_chat([], project_dir="artifacts/demo", target_dirs=("src",))
+        self.assertEqual(len(snapshots), 2)
+        before = payload(snapshots[0])["instructions"]
+        after = payload(snapshots[1])["instructions"]
+        self.assertEqual([r["content"] for r in before], ["通用用户偏好", "项目测试要求"])
+        self.assertEqual([r["content"] for r in after], ["更新后的用户偏好", "更新后的项目要求"])
+
+    def test_disable_tools_keeps_multiline_input_and_loads_rules(self) -> None:
+        readline = SimpleNamespace(parse_and_bind=lambda setting: None)
+        with patch.dict(sys.modules, {"readline": readline}), patch(
+            "builtins.input", side_effect=["第一行\n第二行", "/exit"]
+        ), patch.object(cli, "chat_text_only", return_value=reply()) as text_model, patch.object(
+            cli, "chat_once"
+        ) as tool_model:
+            cli.run_chat([], disable_tools=True)
+        tool_model.assert_not_called()
+        self.assertEqual(text_model.call_args.args[0][0].content, "第一行\n第二行")
+        self.assertEqual(payload(text_model.call_args.kwargs["instructions"])["project_dir"], None)
+
+    def test_invalid_scope_fails_before_model_request(self) -> None:
+        with patch("builtins.input", return_value="任务"), patch.object(cli, "chat_once") as model:
+            with self.assertRaises(ValueError):
+                cli.run_single([], project_dir="../outside")
+        model.assert_not_called()
+
+    def test_parser_preserves_old_flags_and_forwards_new_options(self) -> None:
+        with patch.object(cli, "run_chat") as run:
+            cli.main([
+                "chat", "--attachments", "inputs/a.md", "inputs/b.md",
+                "--disable-tools", "--trace-tools", "--project-dir", "artifacts/demo",
+                "--target-dirs", "src", "--root-only",
+            ])
+        self.assertEqual(run.call_args.args[0], ["inputs/a.md", "inputs/b.md"])
+        self.assertEqual(run.call_args.kwargs, {
+            "disable_tools": True, "trace_tools": True, "project_dir": "artifacts/demo",
+            "target_dirs": ("src",), "root_only": True,
+        })
+
+
+if __name__ == "__main__":
+    unittest.main()

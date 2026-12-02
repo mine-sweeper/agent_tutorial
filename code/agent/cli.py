@@ -7,7 +7,10 @@ import json
 import logging
 from pathlib import Path
 
-from agent.agent import Message, chat_once, chat_text_only
+from agent.agent import Message, chat_once, chat_text_only, load_system_prompt
+from agent.project_instructions import build_instructions
+
+WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
 
 
 def _show_reply(reply) -> None:
@@ -22,7 +25,13 @@ def _show_reply(reply) -> None:
     )
 
 
-def run_single(attachments: list[str], trace_tools: bool = False) -> None:
+def run_single(
+    attachments: list[str],
+    trace_tools: bool = False,
+    project_dir: str | None = None,
+    target_dirs: tuple[str, ...] = (".",),
+    root_only: bool = False,
+) -> None:
     user_text = input("你：").strip()
     if not user_text:
         print("请输入一些内容。")
@@ -30,6 +39,10 @@ def run_single(attachments: list[str], trace_tools: bool = False) -> None:
 
     reply = chat_once(
         [Message(role="user", content=user_text)],
+        instructions=build_instructions(
+            load_system_prompt(), WORKSPACE_ROOT, project_dir, target_dirs,
+            include_project_rules=not root_only,
+        ),
         attachments=attachments,
         trace_tools=trace_tools,
     )
@@ -37,7 +50,12 @@ def run_single(attachments: list[str], trace_tools: bool = False) -> None:
 
 
 def run_chat(
-    attachments: list[str], disable_tools: bool = False, trace_tools: bool = False
+    attachments: list[str],
+    disable_tools: bool = False,
+    trace_tools: bool = False,
+    project_dir: str | None = None,
+    target_dirs: tuple[str, ...] = (".",),
+    root_only: bool = False,
 ) -> None:
     # 本地变量是本次终端会话的对话历史；程序退出后它就消失。
     history: list[Message] = []
@@ -64,12 +82,17 @@ def run_chat(
 
         history.append(Message(role="user", content=user_text))
         try:
+            instructions = build_instructions(
+                load_system_prompt(), WORKSPACE_ROOT, project_dir, target_dirs,
+                include_project_rules=not root_only,
+            )
             request_turn = chat_text_only if disable_tools else chat_once
             if disable_tools:
-                reply = request_turn(history, attachments=attachments)
+                reply = request_turn(history, instructions=instructions, attachments=attachments)
             else:
                 reply = request_turn(
-                    history, attachments=attachments, trace_tools=trace_tools
+                    history, instructions=instructions,
+                    attachments=attachments, trace_tools=trace_tools
                 )
         except Exception:
             # 当前请求失败时删去尚未得到回答的用户消息，允许用户重试。
@@ -80,12 +103,28 @@ def run_chat(
         history.append(Message(role="assistant", content=reply.text))
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     parser = argparse.ArgumentParser(description="教程中的个人助手")
     subparsers = parser.add_subparsers(dest="command", required=True)
     for command in ("single", "chat"):
         command_parser = subparsers.add_parser(command)
+        command_parser.add_argument(
+            "--project-dir",
+            metavar="PATH",
+            help="本轮项目目录，相对工作区；未指定时只加载通用根规则",
+        )
+        command_parser.add_argument(
+            "--target-dirs",
+            nargs="+",
+            default=["."],
+            metavar="DIR",
+            help="相对项目根的任务目录；加载它们的祖先和局部 AGENTS.md",
+        )
+        command_parser.add_argument(
+            "--root-only", action="store_true",
+            help="实验：保留项目路径，但只自动注入工作区根规则",
+        )
         command_parser.add_argument(
             "--trace-tools",
             action="store_true",
@@ -104,20 +143,28 @@ def main() -> None:
                 action="store_true",
                 help="禁用 Agent 工具调用；prompt 可手动提供工具清单，并支持粘贴多行内容",
             )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     for path in args.attachments:
         relative_path = Path(path)
         if relative_path.is_absolute() or ".." in relative_path.parts:
             parser.error("--attachments 只接受工作区内的相对路径。")
 
     try:
+        instruction_options = {
+            "project_dir": args.project_dir,
+            "target_dirs": tuple(args.target_dirs),
+            "root_only": args.root_only,
+        }
         if args.command == "single":
-            run_single(args.attachments, trace_tools=args.trace_tools)
+            run_single(
+                args.attachments, trace_tools=args.trace_tools, **instruction_options
+            )
         else:
             run_chat(
                 args.attachments,
                 disable_tools=args.disable_tools,
                 trace_tools=args.trace_tools,
+                **instruction_options,
             )
     except (KeyboardInterrupt, EOFError):
         print("\n已退出。")

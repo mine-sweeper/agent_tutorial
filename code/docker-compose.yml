@@ -8,6 +8,7 @@ services:
       EXEC_SANDBOX: ${EXEC_SANDBOX:-false}
     volumes:
       - ./inputs:/workspace/inputs:ro
+      - ./AGENTS.md:/workspace/AGENTS.md:ro
     stdin_open: true
     tty: true
     security_opt:
