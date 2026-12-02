@@ -1,7 +1,7 @@
-FROM python:3.12-slim
+FROM python:3.12-slim-bookworm
 
 RUN sed -i 's|http://deb.debian.org|https://mirrors.tuna.tsinghua.edu.cn|g' /etc/apt/sources.list.d/debian.sources \
-    && apt-get update && apt-get install -y --no-install-recommends bash curl ca-certificates ripgrep file zip unzip \
+    && apt-get update && apt-get install -y --no-install-recommends bash curl ca-certificates ripgrep file zip unzip bubblewrap=0.8.0-2+deb12u1 \
     && rm -rf /var/lib/apt/lists/*
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

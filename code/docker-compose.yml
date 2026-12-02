@@ -1,11 +1,4 @@
 services:
-  sandbox-image:
-    image: ${EXEC_SANDBOX_IMAGE:-agent-tutorial-sandbox:latest}
-    build:
-      context: .
-      dockerfile: Dockerfile.sandbox
-    profiles: ["sandbox-build"]
-
   agent:
     build: .
     environment:
@@ -13,8 +6,10 @@ services:
       OPENAI_MODEL: ${OPENAI_MODEL:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
       EXEC_SANDBOX: ${EXEC_SANDBOX:-false}
-      EXEC_SANDBOX_IMAGE: ${EXEC_SANDBOX_IMAGE:-agent-tutorial-sandbox:latest}
     volumes:
       - ./inputs:/workspace/inputs:ro
     stdin_open: true
     tty: true
+    security_opt:
+      - seccomp=unconfined
+      - apparmor=unconfined

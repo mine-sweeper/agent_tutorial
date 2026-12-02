@@ -110,38 +110,44 @@ def run_command(command: str) -> str:
 
 
 def _run_sandbox(command: str) -> str:
-    """演示一次性容器的启动参数；实际部署应改由独立运行器创建容器。"""
-    image = os.getenv("EXEC_SANDBOX_IMAGE", "agent-tutorial-sandbox:latest")
-    invocation = [
-        "docker", "run", "--rm", "--network=none", "--read-only",
-        "--memory=256m", "--cpus=1", "--pids-limit=64",
-        "--cap-drop=ALL", "--security-opt=no-new-privileges",
-        "--tmpfs", "/tmp:rw,noexec,nosuid,size=32m",
-        "-v", f"{WORKSPACE_DIR}/inputs:/workspace/inputs:ro",
-        "-v", f"{WORKSPACE_DIR}/artifacts:/workspace/artifacts:rw",
-        "-w", "/workspace", image, "bash", "-lc", command,
-    ]
-    try:
-        completed = subprocess.run(
+    """用 bwrap 创建一次性命名空间，仅暴露系统运行时和任务目录。"""
+    invocation = ["bwrap", "--die-with-parent", "--new-session"]
+    for path in ("/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc"):
+        if Path(path).exists():
+            invocation.extend(["--ro-bind", path, path])
+    invocation.extend([
+        "--dev", "/dev", "--ro-bind", "/proc", "/proc", "--tmpfs", "/tmp",
+        "--dir", "/workspace",
+        "--ro-bind", str(WORKSPACE_DIR / "inputs"), "/workspace/inputs",
+        "--bind", str(WORKSPACE_DIR / "artifacts"), "/workspace/artifacts",
+        "--chdir", "/workspace", "--unshare-user", "--uid", "0", "--gid", "0",
+        "--unshare-ipc", "--unshare-uts", "--unshare-net",
+        "--clearenv", "--setenv", "PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        "--setenv", "HOME", "/tmp", "--setenv", "PYTHONDONTWRITEBYTECODE", "1",
+        "--", "bash", "-lc", command,
+    ])
+    with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
+        process = subprocess.Popen(
             invocation, cwd=WORKSPACE_DIR, env={"PATH": os.environ.get("PATH", "")},
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            timeout=COMMAND_TIMEOUT_SECONDS, check=False,
+            stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr, start_new_session=True,
         )
         timed_out = False
-    except subprocess.TimeoutExpired as exc:
+        try:
+            process.wait(timeout=COMMAND_TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.wait()
+        stdout_text, stdout_truncated = _read_output(stdout)
+        stderr_text, stderr_truncated = _read_output(stderr)
         return json.dumps({
-            "cwd": "/workspace", "exit_code": None, "stdout": "", "stderr": "沙盒命令超时。",
-            "timed_out": True, "stdout_truncated": False, "stderr_truncated": False,
+            "cwd": "/workspace", "exit_code": None if timed_out else process.returncode,
+            "stdout": stdout_text, "stderr": stderr_text, "timed_out": timed_out,
+            "stdout_truncated": stdout_truncated, "stderr_truncated": stderr_truncated,
         }, ensure_ascii=False)
-    stdout = completed.stdout[:MAX_OUTPUT_BYTES]
-    stderr = completed.stderr[:MAX_OUTPUT_BYTES]
-    return json.dumps({
-        "cwd": "/workspace", "exit_code": completed.returncode,
-        "stdout": stdout.decode("utf-8", errors="replace"),
-        "stderr": stderr.decode("utf-8", errors="replace"), "timed_out": timed_out,
-        "stdout_truncated": len(completed.stdout) > MAX_OUTPUT_BYTES,
-        "stderr_truncated": len(completed.stderr) > MAX_OUTPUT_BYTES,
-    }, ensure_ascii=False)
 
 
 def _exec_tool(arguments: dict[str, Any]) -> str:
