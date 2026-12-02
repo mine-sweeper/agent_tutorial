@@ -9,6 +9,7 @@ services:
     volumes:
       - ./inputs:/workspace/inputs:ro
       - ./AGENTS.md:/workspace/AGENTS.md:ro
+      - ./skills:/workspace/skills:ro
     stdin_open: true
     tty: true
     security_opt:

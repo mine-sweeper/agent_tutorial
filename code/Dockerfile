@@ -13,6 +13,7 @@ COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
 
 COPY agent ./agent
+COPY skills ./skills
 RUN mkdir -p /workspace/inputs /workspace/artifacts
 
 # 保持容器运行，方便 docker compose exec 进入运行示例。

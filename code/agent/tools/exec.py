@@ -115,9 +115,11 @@ def _run_sandbox(command: str) -> str:
     for path in ("/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc"):
         if Path(path).exists():
             invocation.extend(["--ro-bind", path, path])
+    skills_dir = WORKSPACE_DIR / "skills"
     invocation.extend([
         "--dev", "/dev", "--ro-bind", "/proc", "/proc", "--tmpfs", "/tmp",
         "--dir", "/workspace",
+        *(["--ro-bind", str(skills_dir), "/workspace/skills"] if skills_dir.is_dir() else []),
         "--ro-bind", str(WORKSPACE_DIR / "inputs"), "/workspace/inputs",
         "--bind", str(WORKSPACE_DIR / "artifacts"), "/workspace/artifacts",
         "--chdir", "/workspace", "--unshare-user", "--uid", "0", "--gid", "0",

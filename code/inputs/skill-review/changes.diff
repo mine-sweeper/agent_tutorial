@@ -1,0 +1,19 @@
+--- before/src/importers/csv_reader.py
++++ after/src/importers/csv_reader.py
+@@ -5,3 +5,3 @@
+ def read_registrations(path):
+-    with Path(path).open(encoding="utf-8-sig", newline="") as stream:
++    with Path(path).open(encoding="utf-8", newline="") as stream:
+         reader = csv.DictReader(stream)
+--- before/src/statistics/counts.py
++++ after/src/statistics/counts.py
+@@ -6,6 +6,5 @@
+     for row in rows:
+-        if row["status"] not in {"confirmed", "cancelled"}:
+-            raise ValueError("未知报名状态")
+-        if row["status"] == "confirmed":
+-            counts[row["event"]] += 1
++        if row["status"] == "cancelled":
++            continue
++        counts[row["event"]] += 1
+     return dict(sorted(counts.items()))

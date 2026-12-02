@@ -10,6 +10,7 @@ from pathlib import Path
 from agent.agent import Message, build_system_prompt, chat_once, chat_text_only, load_system_prompt
 from agent.context import ContextManager, ContextPolicy
 from agent.project_instructions import build_instructions
+from agent.skills import render_skill_catalog
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
 
@@ -18,9 +19,15 @@ def _load_instructions(
     project_dir: str | None,
     target_dirs: tuple[str, ...],
     root_only: bool,
+    disable_skills: bool = False,
 ) -> str:
+    base_prompt = load_system_prompt()
+    if not disable_skills:
+        catalog = render_skill_catalog(WORKSPACE_ROOT)
+        if catalog:
+            base_prompt += "\n\n" + catalog
     return build_instructions(
-        load_system_prompt(), WORKSPACE_ROOT, project_dir, target_dirs,
+        base_prompt, WORKSPACE_ROOT, project_dir, target_dirs,
         include_project_rules=not root_only,
     )
 
@@ -44,6 +51,7 @@ def run_single(
     target_dirs: tuple[str, ...] = (".",),
     root_only: bool = False,
     context: ContextManager | None = None,
+    disable_skills: bool = False,
 ) -> None:
     user_text = input("你：").strip()
     if not user_text:
@@ -53,7 +61,7 @@ def run_single(
     context_options = {"context": context} if context is not None else {}
     reply = chat_once(
         [Message(role="user", content=user_text)],
-        instructions=_load_instructions(project_dir, target_dirs, root_only),
+        instructions=_load_instructions(project_dir, target_dirs, root_only, disable_skills),
         attachments=attachments,
         trace_tools=trace_tools,
         **context_options,
@@ -69,6 +77,7 @@ def run_chat(
     target_dirs: tuple[str, ...] = (".",),
     root_only: bool = False,
     context: ContextManager | None = None,
+    disable_skills: bool = False,
 ) -> None:
     # 本地变量是本次终端会话的对话历史；程序退出后它就消失。
     history: list[Message] = []
@@ -95,7 +104,9 @@ def run_chat(
 
         history.append(Message(role="user", content=user_text))
         try:
-            instructions = _load_instructions(project_dir, target_dirs, root_only)
+            instructions = _load_instructions(
+                project_dir, target_dirs, root_only, disable_skills or disable_tools
+            )
             request_turn = chat_text_only if disable_tools else chat_once
             context_options = {"context": context} if context is not None else {}
             if disable_tools:
@@ -129,6 +140,10 @@ def main(argv: list[str] | None = None) -> None:
         command_parser.add_argument("--context-margin", type=int, default=1_024, help="预算安全余量")
         command_parser.add_argument("--keep-turns", type=int, default=2, help="整理后保留的完整历史轮数，不含当前任务")
         command_parser.add_argument("--trace-context", action="store_true", help="显式显示完整请求与摘要输入，可能包含个人配置和材料正文")
+        command_parser.add_argument(
+            "--disable-skills", action="store_true",
+            help="不向模型提供 Skill 目录；保留原有文件和命令工具",
+        )
         command_parser.add_argument(
             "--project-dir",
             metavar="PATH",
@@ -178,7 +193,8 @@ def main(argv: list[str] | None = None) -> None:
     try:
         if args.print_system_prompt:
             instructions = _load_instructions(
-                args.project_dir, tuple(args.target_dirs), args.root_only
+                args.project_dir, tuple(args.target_dirs), args.root_only,
+                args.disable_skills or getattr(args, "disable_tools", False),
             )
             print(build_system_prompt(
                 instructions=instructions,
@@ -191,6 +207,8 @@ def main(argv: list[str] | None = None) -> None:
             "target_dirs": tuple(args.target_dirs),
             "root_only": args.root_only,
         }
+        if args.disable_skills:
+            instruction_options["disable_skills"] = True
         if args.context_mode is not None:
             instruction_options["context"] = ContextManager(ContextPolicy(
                 mode=args.context_mode, window=args.context_window,

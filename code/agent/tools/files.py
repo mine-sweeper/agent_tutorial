@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import logging
 from pathlib import Path
 from typing import Any
@@ -64,11 +65,16 @@ def read_file(path: str) -> str:
         raise ValueError(f"找不到文件：{path}")
     if target.stat().st_size > MAX_FILE_BYTES:
         raise ValueError("文件超过 1 MB 上限。")
+    with target.open("rb") as stream:
+        data = stream.read(MAX_FILE_BYTES + 1)
+    if len(data) > MAX_FILE_BYTES:
+        raise ValueError("文件超过 1 MB 上限。")
     try:
-        content = target.read_text(encoding="utf-8")
+        content = data.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise ValueError("文件不是有效的 UTF-8 文本。") from exc
-    logger.info("tool_call name=read_file path=%s bytes=%d", path, target.stat().st_size)
+    logger.info("tool_call name=read_file path=%s bytes=%d sha256=%s",
+                path, len(data), hashlib.sha256(data).hexdigest())
     return content
 
 

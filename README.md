@@ -18,15 +18,17 @@ agent_tutorial/
 └── code/                        # 持续演进的教程代码项目
     ├── AGENTS.md                # 通用 Agent 与用户配置
     ├── agent/                   # Agent 实现代码
+    ├── skills/                  # 第九章按需读取的工作方法与资源
     ├── inputs/registration/     # 第七章报名统计实验的原始项目
     ├── inputs/weekend-trip/     # 第八章三份长文档与检索实验
+    ├── inputs/skill-review/     # 第九章固定的改动前后版本与 diff
     ├── tests/                   # Agent 的回归测试
     └── docker-compose.yml       # 本地运行环境
 ```
 
 教程正文统一放在 `tutorial/` 下。`code/agent/` 存放 Agent 实现，`code/docker-compose.yml` 管理本地运行环境。`code/` 是一个持续演进的代码项目，不按章节拆分目录；读者通过 Git 分支切换到对应章节的代码状态，与教程内容对照学习。
 
-第一至第八章正文已编写。当前代码包括模型请求、固定 system prompt、文件与命令工具、ReAct 循环、沙盒运行示例、AGENTS.md 的分级加载，以及上下文预算、历史裁剪与滚动任务笔记。章节对应的代码状态通过 Git 分支切换。
+第一至第九章正文已编写。当前代码包括模型请求、固定 system prompt、文件与命令工具、ReAct 循环、沙盒运行示例、AGENTS.md 的分级加载，上下文预算、历史裁剪与滚动任务笔记，以及通过 read_file 按需加载 Skill。章节对应的代码状态通过 Git 分支切换。
 
 ## 运行环境
 
@@ -40,4 +42,6 @@ agent_tutorial/
 
 第八章只使用根 AGENTS.md。通过 `--context-mode full|recent|summary` 显式启用上下文预算，`--keep-turns` 控制保留的完整历史轮数，`--trace-context` 查看完整请求与摘要输入。全文读取、按需检索和多轮历史整理都使用现有的 single、chat 入口。完整步骤和估算边界见 [第八章](tutorial/08-context.md)。
 
-Agent 回归测试可以在 `code/` 目录执行 `python -m unittest discover -s tests -v`，不需要模型服务。`inputs/registration/` 中保留了用于实验的两处缺陷，其项目测试初始失败是预期行为；修复应在 `artifacts/` 的副本中进行。
+第九章默认发现 `code/skills/*/SKILL.md`，把名称、描述和工作区相对路径加入 system 消息。模型通过已有的 `read_file` 读取正文与引用资源，运行脚本仍使用 `exec`。`--disable-skills` 用于不注入目录的对照实验；`--disable-tools` 同时不提供 Skill 目录。`--print-system-prompt` 查看目录，`--trace-tools` 与 `--trace-context` 查看实际加载过程。Skill 结构、资源路径与两组任务实验见 [第九章](tutorial/09-skills.md)。
+
+Agent 回归测试可以在 `code/` 目录执行 `python -m unittest discover -s tests -v`，不需要模型服务。`inputs/registration/` 中保留了用于实验的两处缺陷，其项目测试初始失败是预期行为；修复应在 `artifacts/` 的副本中进行。`inputs/skill-review/` 另行保存修复后的 before 与待审查的 after；after 的两处回归是第九章审查实验的预期输入。
