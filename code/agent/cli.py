@@ -7,10 +7,21 @@ import json
 import logging
 from pathlib import Path
 
-from agent.agent import Message, chat_once, chat_text_only, load_system_prompt
+from agent.agent import Message, build_system_prompt, chat_once, chat_text_only, load_system_prompt
 from agent.project_instructions import build_instructions
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
+
+
+def _load_instructions(
+    project_dir: str | None,
+    target_dirs: tuple[str, ...],
+    root_only: bool,
+) -> str:
+    return build_instructions(
+        load_system_prompt(), WORKSPACE_ROOT, project_dir, target_dirs,
+        include_project_rules=not root_only,
+    )
 
 
 def _show_reply(reply) -> None:
@@ -39,10 +50,7 @@ def run_single(
 
     reply = chat_once(
         [Message(role="user", content=user_text)],
-        instructions=build_instructions(
-            load_system_prompt(), WORKSPACE_ROOT, project_dir, target_dirs,
-            include_project_rules=not root_only,
-        ),
+        instructions=_load_instructions(project_dir, target_dirs, root_only),
         attachments=attachments,
         trace_tools=trace_tools,
     )
@@ -82,10 +90,7 @@ def run_chat(
 
         history.append(Message(role="user", content=user_text))
         try:
-            instructions = build_instructions(
-                load_system_prompt(), WORKSPACE_ROOT, project_dir, target_dirs,
-                include_project_rules=not root_only,
-            )
+            instructions = _load_instructions(project_dir, target_dirs, root_only)
             request_turn = chat_text_only if disable_tools else chat_once
             if disable_tools:
                 reply = request_turn(history, instructions=instructions, attachments=attachments)
@@ -126,6 +131,10 @@ def main(argv: list[str] | None = None) -> None:
             help="实验：保留项目路径，但只自动注入工作区根规则",
         )
         command_parser.add_argument(
+            "--print-system-prompt", action="store_true",
+            help="完整打印最终 system prompt 后退出，不读取任务或调用模型",
+        )
+        command_parser.add_argument(
             "--trace-tools",
             action="store_true",
             help="在终端显示每次工具调用的参数和结果；可能包含敏感内容",
@@ -150,6 +159,16 @@ def main(argv: list[str] | None = None) -> None:
             parser.error("--attachments 只接受工作区内的相对路径。")
 
     try:
+        if args.print_system_prompt:
+            instructions = _load_instructions(
+                args.project_dir, tuple(args.target_dirs), args.root_only
+            )
+            print(build_system_prompt(
+                instructions=instructions,
+                attachments=args.attachments,
+                tool_catalog_in_prompt=getattr(args, "disable_tools", False),
+            ), end="")
+            return
         instruction_options = {
             "project_dir": args.project_dir,
             "target_dirs": tuple(args.target_dirs),

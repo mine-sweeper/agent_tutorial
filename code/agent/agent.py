@@ -39,14 +39,12 @@ def load_system_prompt() -> str:
     return prompt
 
 
-def _build_request_messages(
-    messages: Sequence[Message],
-    instructions: str | None,
-    attachments: Sequence[str],
-    tool_catalog_in_prompt: bool,
-) -> list[dict[str, Any]]:
-    if not messages:
-        raise ValueError("messages 不能为空。")
+def build_system_prompt(
+    instructions: str | None = None,
+    attachments: Sequence[str] = (),
+    tool_catalog_in_prompt: bool = False,
+) -> str:
+    """生成实际请求使用的 system 内容，也供 CLI 在调用模型前预览。"""
     system_prompt = instructions if instructions is not None else load_system_prompt()
     if attachments:
         available_paths = "\n".join(f"- {path}" for path in attachments)
@@ -64,6 +62,20 @@ def _build_request_messages(
         system_prompt += f"\n\n{attachment_instruction}\n{available_paths}"
     if not system_prompt.strip():
         raise ValueError("system prompt 不能为空。")
+    return system_prompt
+
+
+def _build_request_messages(
+    messages: Sequence[Message],
+    instructions: str | None,
+    attachments: Sequence[str],
+    tool_catalog_in_prompt: bool,
+) -> list[dict[str, Any]]:
+    if not messages:
+        raise ValueError("messages 不能为空。")
+    system_prompt = build_system_prompt(
+        instructions, attachments, tool_catalog_in_prompt
+    )
     return [
         {"role": "system", "content": system_prompt},
         *({"role": message.role, "content": message.content} for message in messages),

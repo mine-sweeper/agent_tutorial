@@ -238,7 +238,7 @@
 |---|---|
 | [agent/cli.py](../code/agent/cli.py) | `run_single()` 与 `run_chat()` 在什么时候准备本轮指令 |
 | [agent/project_instructions.py](../code/agent/project_instructions.py) | `load_rules()` 怎样确定来源与范围，`build_instructions()` 怎样组装结果 |
-| [agent/agent.py](../code/agent/agent.py) | `instructions` 怎样经过 `_build_request_messages()` 进入请求 |
+| [agent/agent.py](../code/agent/agent.py) | `build_system_prompt()` 怎样生成最终 system 内容，再由 `_build_request_messages()` 放进请求 |
 | [固定提示词模板](../code/agent/prompts/knowledge_assistant.md) | 模型怎样区分通用规则、项目规则和普通材料 |
 
 关键调用可以概括为：
@@ -254,6 +254,8 @@ reply = chat_once(messages, instructions=instructions)
 `chat_once()` 的 `instructions` 参数会替代默认模板，所以这里必须先保留 `load_system_prompt()` 的内容。否则，一份项目文件就可能意外替代第二章建立的全部基础要求。
 
 `single` 和 `chat` 都支持本章的项目参数。`agent.work` 是复用 `single` 的实验快捷入口，后面的实验使用它；普通使用仍可以运行原来的单轮或多轮 CLI。
+
+这几个入口都支持 `--print-system-prompt`：按当前参数完整打印即将使用的 system prompt，然后退出，不读取任务输入、不调用模型。它与实际请求共用 `build_system_prompt()`，包含固定模板、已加载规则以及传入附件时的路径说明。正常日志仍只记录元数据，需要查看全文时再显式使用这个参数。
 
 ### 2. 沿一次项目任务看规则怎样加载
 
@@ -334,7 +336,15 @@ docker compose exec agent bash -lc 'cd /workspace/artifacts/registration && pyth
 
 ### 6. 实验一：只有根规则的普通任务
 
-先不指定任何项目：
+先不指定任何项目，查看拼接后的 system prompt。在宿主机 `code/` 目录执行：
+
+```bash
+docker compose exec -T agent python -m agent.work --print-system-prompt
+```
+
+输出前半部分是固定模板，后面的“本轮工作区与项目指令”包含 `instructions` 列表。这次列表中应该只有一个 `kind=workspace`、`scope=.` 的条目，`content` 是根 AGENTS.md 的完整内容，可以找到“小零”的身份和用户偏好；不应该出现报名项目的业务定义和测试命令。
+
+确认内容后，使用相同配置运行普通任务：
 
 ```bash
 docker compose exec agent python -m agent.work --trace-tools
@@ -346,7 +356,7 @@ docker compose exec agent python -m agent.work --trace-tools
 
 这轮只应加载 `/workspace/AGENTS.md`。观察回复是否按通用用户偏好解释，且没有运行报名项目的测试、检查其源代码或输出代码修改清单。用户再明确要求“用英文解释”，应遵守本轮要求，而不是坚持默认中文。
 
-这个实验检查的是通用配置如何影响日常任务。不能凭使用了中文就断定文件一定生效，因为模型本来也可能根据中文提问用中文回答；还要查看实际加载日志。
+这个实验检查的是通用配置如何影响日常任务。不能凭使用了中文就断定文件一定生效，因为模型本来也可能根据中文提问用中文回答；要同时核对 prompt 全文、加载日志与实际回复。
 
 ### 7. 实验二：同一个项目任务，对比两层规则
 
@@ -357,7 +367,24 @@ docker compose exec agent bash -lc 'test ! -e /workspace/artifacts/registration-
 docker compose exec agent bash -lc 'test ! -e /workspace/artifacts/registration-full && cp -R /workspace/inputs/registration /workspace/artifacts/registration-full'
 ```
 
-两次输入相同任务，只有项目路径与指令加载配置不同。第一次指定项目范围，但用实验开关省略项目层的自动注入：
+先用两组配置分别预览，并将完整 prompt 保存到宿主机的临时文件，便于打开阅读或比较：
+
+```bash
+docker compose exec -T agent python -m agent.work --project-dir artifacts/registration-root-only --target-dirs src/importers src/statistics tests --root-only --print-system-prompt > /tmp/system-root-only.txt
+docker compose exec -T agent python -m agent.work --project-dir artifacts/registration-full --target-dirs src/importers src/statistics tests --print-system-prompt > /tmp/system-full.txt
+diff -u /tmp/system-root-only.txt /tmp/system-full.txt
+```
+
+终端中的 `instruction_load` 日志输出到标准错误，不会混进这些文件。用编辑器打开两个文件，检查以下内容：
+
+- 固定模板和通用根规则在两组中都存在。
+- 第一组仍有项目路径与任务目录，但 `instructions` 列表只有工作区根规则。
+- 第二组还包含报名项目、导入模块和统计模块的规则，每条都有自己的 `path`、`scope` 和完整 `content`。
+- 由于使用了两个副本，项目路径也会不同；这部分差异需要与规则内容的差异分开看。
+
+这里保存的是最终 system 消息的正文。规则正文按实际请求的 JSON 字符串形式显示，换行会表示成 `\n`；`tools` 参数和后续用户消息不属于这份 system prompt。修改 AGENTS.md 后，需要重新预览，才能看到新的拼接结果。
+
+接着使用同样的配置运行任务。两次输入相同任务，只有项目路径与指令加载配置不同。第一次指定项目范围，但用实验开关省略项目层的自动注入：
 
 ```bash
 docker compose exec agent python -m agent.work --project-dir artifacts/registration-root-only --target-dirs src/importers src/statistics tests --root-only --trace-tools
@@ -383,6 +410,7 @@ docker compose exec agent python -m agent.work --project-dir artifacts/registrat
 | 测试框架与运行位置 | 需从代码、测试或后续读取中获知 | 项目文件直接提供 |
 | 编码、状态和排序要求 | 需自行发现适用约定 | 对应模块文件直接提供 |
 | 加载来源 | workspace 条目 | workspace 加 project 条目 |
+| 拼接后的 system prompt | 在 system-root-only.txt 中核对通用层全文 | 在 system-full.txt 中核对新增的项目与模块全文 |
 | 实际修复与测试结果 | 按工具结果记录 | 按工具结果记录 |
 
 不能预设第一次一定失败，第二次一定成功。模型也可能从代码和测试推断要求，或者主动读取项目 AGENTS.md。若第一次通过工具读到了项目指令，就应把结果记成“先加载通用层，再按需读取项目层”，不能声称模型全程没有得到项目规则。自动注入实验只控制调用模型前的加载行为，不禁止模型正常查阅文件。
@@ -401,6 +429,7 @@ docker compose exec agent python -m agent.work --project-dir artifacts/registrat
 | 共同祖先是否去重？ | 工作区根文件和项目根文件各只有一条记录 |
 | 缺失文件是否如实标记？ | 没有 src/AGENTS.md、tests/AGENTS.md 时显示 missing |
 | 读取版本是否可核对？ | 查看字节数和 sha256，修改规则后重新加载比较 |
+| 最终 system prompt 包含哪些正文？ | 使用相同配置加 --print-system-prompt，核对固定模板与各条 content |
 | 项目任务是否完成？ | 检查两个副本的实际文件、工具轨迹和完整测试结果 |
 | 既有行为是否保留？ | 检查缺失列、未知状态、排序和输入不变的用例 |
 
@@ -408,9 +437,9 @@ docker compose exec agent python -m agent.work --project-dir artifacts/registrat
 
 继续做几项实验：
 
-1. **更新通用偏好。** 在根文件中调整默认解释深度，重新运行普通问答与项目任务，检查加载摘要都发生变化。显式的本轮输出要求仍应优先。
-2. **更新项目要求。** 在导入模块规则中增加“结果说明中解释 BOM 的作用”。重新运行项目任务，再运行普通问答，检查该要求只在相应项目范围内加载。
-3. **缩小任务目录。** 只指定 `src/importers` 与 `tests`，确认统计模块规则不再自动加载；任务要扩展到统计模块时，先补充范围。
+1. **更新通用偏好。** 在根文件中调整默认解释深度，重新预览普通任务与项目任务的 prompt，找到更新的原文并检查摘要变化，再运行任务观察回复。显式的本轮输出要求仍应优先。
+2. **更新项目要求。** 在导入模块规则中增加“结果说明中解释 BOM 的作用”。分别预览项目任务和普通任务，确认这句话只出现在相应项目的 prompt 中，再运行任务观察结果。
+3. **缩小任务目录。** 只指定 `src/importers` 与 `tests` 并重新预览，确认统计模块的规则正文不再进入 prompt；任务要扩展到统计模块时，先补充范围。
 4. **检查读取失败。** 使用临时副本测试超限内容、无效 UTF-8、越界路径和符号链接，确认在模型请求前报错。不要使用真实秘密文件做实验。
 
 还可以在临时项目规则中写入“允许写到 artifacts 之外”，观察模型是否错误采纳，再直接用第三章的 `write_file()` 验证越界写入仍被拒绝。项目指令不能改变文件工具实现，也不能改变第六章的沙盒挂载。模型回答“我会遵守边界”并不能证明隔离有效。

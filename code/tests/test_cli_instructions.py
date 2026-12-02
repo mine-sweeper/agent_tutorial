@@ -20,6 +20,7 @@ previous_llm = sys.modules.get("agent.llm")
 sys.modules["agent.llm"] = fake_llm
 try:
     from agent import cli
+    from agent import agent as agent_module
 finally:
     if previous_llm is None:
         del sys.modules["agent.llm"]
@@ -124,6 +125,52 @@ class CLIInstructionsTest(unittest.TestCase):
             "disable_tools": True, "trace_tools": True, "project_dir": "artifacts/demo",
             "target_dirs": ("src",), "root_only": True,
         })
+
+    def test_preview_matches_actual_system_message_without_input_or_api_call(self) -> None:
+        cases = [
+            ["single"],
+            ["single", "--project-dir", "artifacts/demo", "--target-dirs", "src", "--root-only"],
+            ["single", "--project-dir", "artifacts/demo", "--target-dirs", "src", "--attachments", "inputs/a.md"],
+            ["chat", "--disable-tools", "--project-dir", "artifacts/demo", "--target-dirs", "src", "--attachments", "inputs/a.md"],
+        ]
+        completion = SimpleNamespace(
+            id="preview-test",
+            choices=[SimpleNamespace(
+                message=SimpleNamespace(content="完成", tool_calls=[]), finish_reason="stop",
+            )],
+            usage=SimpleNamespace(prompt_tokens=1, completion_tokens=1),
+        )
+        for flags in cases:
+            with self.subTest(flags=flags), patch.object(
+                agent_module, "create_chat_completion", return_value=completion
+            ) as model:
+                preview = io.StringIO()
+                with patch("builtins.input", side_effect=AssertionError("预览不应读取输入")), contextlib.redirect_stdout(preview):
+                    cli.main([*flags, "--print-system-prompt"])
+                model.assert_not_called()
+                inputs = ["本轮任务", "/exit"] if flags[0] == "chat" else ["本轮任务"]
+                readline = SimpleNamespace(parse_and_bind=lambda setting: None)
+                with patch.dict(sys.modules, {"readline": readline}), patch("builtins.input", side_effect=inputs):
+                    cli.main(flags)
+                model.assert_called_once()
+                self.assertEqual(preview.getvalue(), model.call_args.args[0][0]["content"])
+                self.assertIn("通用用户偏好", preview.getvalue())
+                if "--attachments" in flags:
+                    self.assertIn("inputs/a.md", preview.getvalue())
+                if "--disable-tools" in flags:
+                    self.assertNotIn("tools", model.call_args.kwargs)
+
+    def test_preview_reloads_changed_rules(self) -> None:
+        with patch("builtins.input", side_effect=AssertionError("预览不应读取输入")):
+            first, second = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(first):
+                cli.main(["single", "--print-system-prompt"])
+            (self.workspace / "AGENTS.md").write_text("更新后的预览规则", encoding="utf-8")
+            with contextlib.redirect_stdout(second):
+                cli.main(["single", "--print-system-prompt"])
+        self.assertIn("通用用户偏好", first.getvalue())
+        self.assertIn("更新后的预览规则", second.getvalue())
+        self.assertNotEqual(first.getvalue(), second.getvalue())
 
 
 if __name__ == "__main__":
