@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+from contextlib import contextmanager
 from pathlib import Path
 
 from agent.agent import Message, build_system_prompt, chat_once, chat_text_only, load_system_prompt
@@ -12,8 +13,24 @@ from agent.context import ContextManager, ContextPolicy
 from agent.project_instructions import build_instructions
 from agent.skills import render_skill_catalog
 from agent.sessions import Session
+from agent.memory import MemoryContext, MemoryStore, bind_memory, checked_identifier
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
+
+
+def _memory_context(session: Session) -> MemoryContext:
+    selection = session.state.get("memory", {"user_id": "aning", "project_id": None})
+    return MemoryContext(**selection, session_id=session.id)
+
+
+@contextmanager
+def _memory_turn(session: Session | None, history: list[Message]):
+    if session is None:
+        yield
+        return
+    with bind_memory(MemoryStore(session.workspace / "memory"), _memory_context(session),
+                     history[-1].content, len(history) - 1):
+        yield
 
 
 def _load_instructions(
@@ -30,6 +47,7 @@ def _load_instructions(
             base_prompt += "\n\n" + catalog
     if session is not None:
         base_prompt += "\n\n" + session.scope.prompt()
+        base_prompt += "\n\n" + _memory_context(session).prompt()
     return build_instructions(
         base_prompt, session.root if session is not None else WORKSPACE_ROOT, project_dir, target_dirs,
         include_project_rules=not root_only,
@@ -75,13 +93,14 @@ def run_single(
     context_options = {"context": context} if context is not None else {}
     history = [Message(**m) for m in session.state["history"]] if session is not None else []
     history.append(Message(role="user", content=user_text))
-    reply = chat_once(
-        history,
-        instructions=_load_instructions(project_dir, target_dirs, root_only, disable_skills, session),
-        attachments=attachments,
-        trace_tools=trace_tools,
-        **context_options,
-    )
+    with _memory_turn(session, history):
+        reply = chat_once(
+            history,
+            instructions=_load_instructions(project_dir, target_dirs, root_only, disable_skills, session),
+            attachments=attachments,
+            trace_tools=trace_tools,
+            **context_options,
+        )
     history.append(Message(role="assistant", content=reply.text))
     _save_turn(session, history, context)
     _show_reply(reply)
@@ -127,13 +146,14 @@ def run_chat(
             )
             request_turn = chat_text_only if disable_tools else chat_once
             context_options = {"context": context} if context is not None else {}
-            if disable_tools:
-                reply = request_turn(history, instructions=instructions, attachments=attachments, **context_options)
-            else:
-                reply = request_turn(
-                    history, instructions=instructions,
-                    attachments=attachments, trace_tools=trace_tools, **context_options
-                )
+            with _memory_turn(None if disable_tools else session, history):
+                if disable_tools:
+                    reply = request_turn(history, instructions=instructions, attachments=attachments, **context_options)
+                else:
+                    reply = request_turn(
+                        history, instructions=instructions,
+                        attachments=attachments, trace_tools=trace_tools, **context_options
+                    )
         except Exception:
             # 当前请求失败时删去尚未得到回答的用户消息，允许用户重试。
             history.pop()
@@ -151,6 +171,8 @@ def main(argv: list[str] | None = None) -> None:
     for command in ("single", "chat"):
         command_parser = subparsers.add_parser(command)
         command_parser.add_argument("--resume", metavar="UUID", help="继续已有会话；未提供时由 Harness 新建会话并生成 UUID")
+        command_parser.add_argument("--memory-user", metavar="USER", help="本地记忆用户标识；新会话默认 aning，恢复时沿用原值；不是登录凭证")
+        command_parser.add_argument("--memory-project", metavar="PROJECT", help="稳定的记忆项目标识，例如 registration；独立于当前会话文件路径")
         command_parser.add_argument(
             "--context-mode", choices=("full", "recent", "summary"),
             help="启用上下文预算；full 保留全文，recent 裁剪旧轮次，summary 整理任务笔记",
@@ -220,6 +242,9 @@ def main(argv: list[str] | None = None) -> None:
             parser.error("--attachments 只接受工作区内的相对路径。")
 
     try:
+        for identifier in (args.memory_user, args.memory_project):
+            if identifier is not None:
+                checked_identifier(identifier)
         # 先校验预算，再创建会话；明确指定 mode 时使用新策略重建上下文选择状态。
         context = None
         if args.context_mode is not None:
@@ -230,6 +255,14 @@ def main(argv: list[str] | None = None) -> None:
             ), trace=args.trace_context)
         session = Session.resume(WORKSPACE_ROOT, args.resume) if args.resume is not None else Session.create(WORKSPACE_ROOT)
         with session.activate(args.attachments):
+            selection = session.state.get("memory")
+            if selection is None:
+                selection = {"user_id": args.memory_user or "aning", "project_id": args.memory_project}
+            elif ((args.memory_user is not None and args.memory_user != selection["user_id"])
+                  or (args.memory_project is not None and args.memory_project != selection["project_id"])):
+                raise ValueError("恢复会话时不能更换记忆用户或项目；请新建会话。")
+            MemoryContext(**selection, session_id=session.id)
+            session.state["memory"] = selection
             if args.context_mode is None and session.state["context"] is not None:
                 context = ContextManager.from_state(session.state["context"], trace=args.trace_context)
             if args.trace_context and context is None:
@@ -247,6 +280,7 @@ def main(argv: list[str] | None = None) -> None:
                 if args.root_only:
                     project = {**project, "root_only": True}
             session.state["project"] = project
+            session.save()
             instruction_options = {
                 "project_dir": project["project_dir"], "target_dirs": tuple(project["target_dirs"]),
                 "root_only": project["root_only"], "session": session,

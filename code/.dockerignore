@@ -1,5 +1,6 @@
 .env
 sessions
 .session-state
+memory
 artifacts
 **/__pycache__

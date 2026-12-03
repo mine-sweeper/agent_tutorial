@@ -13,6 +13,7 @@ services:
       - ./skills:/workspace/skills:ro
       - ./sessions:/workspace/sessions
       - ./.session-state:/workspace/.session-state
+      - ./memory:/workspace/memory
     stdin_open: true
     tty: true
     security_opt:

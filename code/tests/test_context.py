@@ -170,7 +170,12 @@ class ContextLoopTest(unittest.TestCase):
     def test_oversized_tool_result_stops_before_second_model_call(self):
         from agent import agent as agent_module
 
-        manager = ContextManager(ContextPolicy(mode="recent", window=6000))
+        initial = request_size([
+            {"role": "system", "content": "根规则"},
+            {"role": "user", "content": "读材料"},
+        ], agent_module.TOOL_DEFINITIONS)
+        # 给首个请求留出空间，再用大工具结果触发边界；不依赖工具目录的固定大小。
+        manager = ContextManager(ContextPolicy(mode="recent", window=initial + 4096))
         function = SimpleNamespace(name="read_file", arguments='{"path":"inputs/a.md"}')
         call = SimpleNamespace(id="c1", function=function)
         message = SimpleNamespace(tool_calls=[call], model_dump=lambda **kwargs: {
