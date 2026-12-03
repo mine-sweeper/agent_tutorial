@@ -14,7 +14,9 @@ from agent.llm import create_chat_completion
 from agent.tools import TOOL_DEFINITIONS, execute_tool
 
 logger = logging.getLogger(__name__)
-SYSTEM_PROMPT_PATH = Path(__file__).with_name("prompts") / "knowledge_assistant.md"
+SYSTEM_PROMPT_PATH = Path(__file__).with_name("prompts") / "system_base.md"
+
+
 @dataclass(frozen=True)
 class Message:
     role: str

@@ -239,7 +239,7 @@
 | [agent/cli.py](../code/agent/cli.py) | `run_single()` 与 `run_chat()` 在什么时候准备本轮指令 |
 | [agent/project_instructions.py](../code/agent/project_instructions.py) | `load_rules()` 怎样确定来源与范围，`build_instructions()` 怎样组装结果 |
 | [agent/agent.py](../code/agent/agent.py) | `build_system_prompt()` 怎样生成最终 system 内容，再由 `_build_request_messages()` 放进请求 |
-| [固定提示词模板](../code/agent/prompts/knowledge_assistant.md) | 模型怎样区分通用规则、项目规则和普通材料 |
+| [固定提示词模板](../code/agent/prompts/system_base.md) | 模型怎样区分通用规则、项目规则和普通材料 |
 
 关键调用可以概括为：
 
