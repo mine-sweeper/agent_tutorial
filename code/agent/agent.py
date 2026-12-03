@@ -61,7 +61,7 @@ def build_system_prompt(
             )
         else:
             attachment_instruction = (
-                "本轮用户提供的附件路径如下。只有问题需要材料内容时才调用 read_file，"
+                "本轮用户提供的附件路径如下。需要文本材料时调用 read_file；图片按可用的图像理解 Skill 处理，不能当 UTF-8 文本读取。"
                 "path 必须使用清单中的完整相对路径。用户没有明确要求保存结果时，不要调用 write_file；"
                 "用户指定文件名时按该名称写入 artifacts/，未指定时再选择清楚的名称。"
             )

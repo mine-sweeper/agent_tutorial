@@ -6,7 +6,13 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      VLM_BASE_URL: ${VLM_BASE_URL:-}
+      VLM_API_KEY: ${VLM_API_KEY:-}
+      VLM_MODEL: ${VLM_MODEL:-}
       EXEC_SANDBOX: ${EXEC_SANDBOX:-true}
+      EXEC_NETWORK: ${EXEC_NETWORK:-false}
+      EXEC_ENV_ALLOWLIST: ${EXEC_ENV_ALLOWLIST:-}
+      EXEC_TIMEOUT_SECONDS: ${EXEC_TIMEOUT_SECONDS:-30}
       BRAVE_SEARCH_API_KEY: ${BRAVE_SEARCH_API_KEY:-}
     volumes:
       - ./inputs:/workspace/inputs:ro

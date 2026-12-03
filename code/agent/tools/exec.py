@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import signal
 import subprocess
 import tempfile
@@ -27,7 +28,7 @@ TOOL_DEFINITIONS = [
             "name": "exec",
             "description": (
                 "在当前会话工作目录运行一条 Bash 命令，可用来查看文件、在本地搜索、"
-                "编写和运行 Python 脚本。返回退出码、标准输出和标准错误；单次最多运行 30 秒。"
+                "编写和运行 Python 脚本。返回退出码、标准输出和标准错误；网络、环境和超时由应用配置。"
             ),
             "parameters": {
                 "type": "object",
@@ -42,19 +43,51 @@ TOOL_DEFINITIONS = [
 
 
 def _command_environment() -> dict[str, str]:
-    """只传运行命令需要的常用变量，不主动传入模型服务密钥。"""
+    """仅传常用变量和部署者显式配置的变量，模型不能通过工具参数扩大范围。"""
     names = (
         "PATH", "LANG", "LC_ALL", "HOME", "TMPDIR",
         "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
         "http_proxy", "https_proxy", "all_proxy", "no_proxy",
+        "SSL_CERT_FILE", "SSL_CERT_DIR",
     )
-    environment = {name: os.environ[name] for name in names if name in os.environ}
+    environment = {name: os.environ[name] for name in (*names, *_allowed_environment()) if name in os.environ}
     environment["PYTHONDONTWRITEBYTECODE"] = "1"
     scope = current_scope()
     if scope is not None:
         environment["HOME"] = str(scope.root / "tmp")
         environment["TMPDIR"] = str(scope.root / "tmp")
     return environment
+
+
+def _allowed_environment() -> tuple[str, ...]:
+    names = tuple(dict.fromkeys(name.strip() for name in os.getenv("EXEC_ENV_ALLOWLIST", "").split(",") if name.strip()))
+    if any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) for name in names):
+        raise ValueError("EXEC_ENV_ALLOWLIST 必须是逗号分隔的环境变量名称。")
+    return names
+
+
+def _command_timeout() -> float:
+    try:
+        value = float(os.getenv("EXEC_TIMEOUT_SECONDS", str(COMMAND_TIMEOUT_SECONDS)))
+    except ValueError as exc:
+        raise ValueError("EXEC_TIMEOUT_SECONDS 必须是 0 到 300 之间的秒数。") from exc
+    if not 0 < value <= 300:
+        raise ValueError("EXEC_TIMEOUT_SECONDS 必须是 0 到 300 之间的秒数。")
+    return value
+
+
+def _network_enabled() -> bool:
+    value = os.getenv("EXEC_NETWORK", "false").strip().lower()
+    if value not in {"true", "false"}:
+        raise ValueError("EXEC_NETWORK 必须是 true 或 false。")
+    return value == "true"
+
+
+def command_capabilities() -> str:
+    network = ("允许使用容器网络" if _network_enabled() else "无网络") if EXEC_SANDBOX else "沿用外层容器网络"
+    return (f"exec 沙盒：{'开启' if EXEC_SANDBOX else '关闭'}；网络：{network}；"
+            f"单次最多 {_command_timeout():g} 秒。额外传入的环境变量名：{', '.join(_allowed_environment()) or '无'}。"
+            "这里只提供变量名称，不提供值；不要打印密钥或将其写入命令参数和文件。")
 
 
 def _read_output(stream) -> tuple[str, bool]:
@@ -72,6 +105,7 @@ def run_command(command: str) -> str:
         raise ValueError("command 不能为空。")
     if len(command) > MAX_COMMAND_CHARS:
         raise ValueError(f"command 不能超过 {MAX_COMMAND_CHARS} 个字符。")
+    timeout = _command_timeout()
 
     if EXEC_SANDBOX:
         return _run_sandbox(command)
@@ -90,7 +124,7 @@ def run_command(command: str) -> str:
         )
         timed_out = False
         try:
-            process.wait(timeout=COMMAND_TIMEOUT_SECONDS)
+            process.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
             timed_out = True
             try:
@@ -119,6 +153,7 @@ def run_command(command: str) -> str:
 
 def _run_sandbox(command: str) -> str:
     """用 bwrap 创建一次性命名空间，仅暴露系统运行时和任务目录。"""
+    timeout = _command_timeout()
     invocation = ["bwrap", "--die-with-parent", "--new-session"]
     for path in ("/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc"):
         if Path(path).exists():
@@ -143,22 +178,24 @@ def _run_sandbox(command: str) -> str:
             "--bind", str(WORKSPACE_DIR / "artifacts"), "/workspace/artifacts",
         ])
         temporary_home = "/tmp"
+    if not _network_enabled():
+        invocation.append("--unshare-net")
     invocation.extend([
         "--chdir", str(directory), "--unshare-user", "--uid", "0", "--gid", "0",
-        "--unshare-ipc", "--unshare-uts", "--unshare-net",
-        "--clearenv", "--setenv", "PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        "--unshare-ipc", "--unshare-uts",
+        "--setenv", "PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
         "--setenv", "HOME", temporary_home, "--setenv", "TMPDIR", temporary_home,
         "--setenv", "PYTHONDONTWRITEBYTECODE", "1",
         "--", "bash", "-lc", command,
     ])
     with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
         process = subprocess.Popen(
-            invocation, cwd=WORKSPACE_DIR, env={"PATH": os.environ.get("PATH", "")},
+            invocation, cwd=WORKSPACE_DIR, env=_command_environment(),
             stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr, start_new_session=True,
         )
         timed_out = False
         try:
-            process.wait(timeout=COMMAND_TIMEOUT_SECONDS)
+            process.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
             timed_out = True
             try:

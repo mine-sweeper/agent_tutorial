@@ -39,7 +39,7 @@ class ExecToolTest(unittest.TestCase):
         self.assertEqual(result["stderr"], "bad command")
 
     def test_stops_command_on_timeout(self) -> None:
-        with patch.object(exec_module, "COMMAND_TIMEOUT_SECONDS", 0.1):
+        with patch.dict("os.environ", {"EXEC_TIMEOUT_SECONDS": "0.1"}):
             result = self.call("sleep 3")
         self.assertTrue(result["timed_out"])
         self.assertIsNone(result["exit_code"])
@@ -58,6 +58,19 @@ class ExecToolTest(unittest.TestCase):
         with patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}):
             result = self.call("printf '%s' \"${OPENAI_API_KEY-unset}\"")
         self.assertEqual(result["stdout"], "unset")
+
+    def test_explicit_environment_allowlist_does_not_copy_other_keys(self) -> None:
+        with patch.dict("os.environ", {"EXEC_ENV_ALLOWLIST": "VLM_MODEL", "VLM_MODEL": "fixture",
+                                      "OPENAI_API_KEY": "main-secret", "VLM_API_KEY": "vision-secret"}):
+            result = self.call("python -c 'import os,json; print(json.dumps({k:os.getenv(k) for k in [\"VLM_MODEL\",\"OPENAI_API_KEY\",\"VLM_API_KEY\"]}))'")
+        self.assertEqual(json.loads(result["stdout"]), {"VLM_MODEL": "fixture", "OPENAI_API_KEY": None, "VLM_API_KEY": None})
+
+    def test_invalid_execution_configuration_fails_before_starting_process(self) -> None:
+        for value in ("nan", "inf", "0", "301", "invalid"):
+            with self.subTest(value=value), patch.dict("os.environ", {"EXEC_TIMEOUT_SECONDS": value}), \
+                    patch.object(exec_module.subprocess, "Popen") as start:
+                self.assertIn("error", self.call("true"))
+                start.assert_not_called()
 
 
 if __name__ == "__main__":

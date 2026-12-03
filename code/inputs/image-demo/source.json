@@ -1,0 +1,8 @@
+{
+  "kind": "generated_tutorial_image",
+  "tool": "image_gen built-in",
+  "created_date": "2026-12-03",
+  "file": "table.png",
+  "prompt": "Use case: photorealistic-natural. Create a realistic ordinary home dining table photograph as a visual-understanding tutorial input. A simple light wooden rectangular table in natural daylight, photographed obliquely from above so all objects are clearly distinguishable. On the table are exactly three cups: a blue ceramic mug toward the front left, a white ceramic mug toward the back right, and a clear drinking glass near the front right. Also a small white plate with two slices of bread near the center, and a bowl of oranges toward the back left. A folded plain kitchen towel partly hides a small object near the far edge; that hidden object should be genuinely unidentifiable. No people, no screens, no error messages, no text, no logos, no watermarks. Everyday candid photo, not a chart, not an infographic. Landscape composition. Keep cup rims and handles distinct and avoid mirror reflections that resemble extra cups.",
+  "note": "生成提示记录意图；验收以实际图片为准。实验仅将 table.png 作为附件，不把此记录当成视觉证据。"
+}
