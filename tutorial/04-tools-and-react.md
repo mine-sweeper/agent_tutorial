@@ -127,7 +127,7 @@ code/
 └── agent/
     ├── agent.py                       # 模型—工具—模型循环
     ├── cli.py                         # 可选的工具步骤显示
-    ├── prompts/knowledge_assistant.md # 使用 Python 的偏好
+    ├── prompts/system_base.md # 使用 Python 的偏好
     └── tools/
         ├── exec.py                    # exec 的定义与执行
         └── registry.py                # 把 exec 登记为可用工具
@@ -170,7 +170,7 @@ process = subprocess.Popen(
 
 ### 3. 在 system prompt 里写明 Python 偏好
 
-`agent/prompts/knowledge_assistant.md` 加入了这条规则：需要编写脚本时优先使用 Python；简单查看文件、搜索文字可以直接用 Bash。它指导模型**如何选择命令**，不会改变 `exec` 的能力边界。实际支持哪些命令，仍由容器里安装的程序决定。
+`agent/prompts/system_base.md` 加入了这条规则：需要编写脚本时优先使用 Python；简单查看文件、搜索文字可以直接用 Bash。它指导模型**如何选择命令**，不会改变 `exec` 的能力边界。实际支持哪些命令，仍由容器里安装的程序决定。
 
 天气任务适合写 Python：要读 JSON、按当地日期分组、检查每一天是否有完整的 24 个小时，再计算均值。只用一行 Shell 命令也许能凑出一个数字，但难以看清口径和错误处理。相反，查看当前目录用 `pwd` 就够了，不需要特意写 Python 脚本。
 
