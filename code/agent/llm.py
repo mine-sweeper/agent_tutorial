@@ -16,7 +16,7 @@ from typing import Sequence
 from openai import OpenAI
 
 logger = logging.getLogger(__name__)
-SYSTEM_PROMPT_PATH = Path(__file__).with_name("prompts") / "knowledge_assistant.md"
+SYSTEM_PROMPT_PATH = Path(__file__).with_name("prompts") / "system_base.md"
 
 
 @dataclass(frozen=True)
