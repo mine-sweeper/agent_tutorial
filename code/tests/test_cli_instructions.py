@@ -15,6 +15,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from agent.sessions import Session
+from agent.tools.policy import current_round_limit
 
 # 只替代模型传输模块，CLI 和实际指令加载器参与测试。
 fake_llm = types.ModuleType("agent.llm")
@@ -153,6 +154,19 @@ class CLIInstructionsTest(unittest.TestCase):
             "disable_tools": True, "trace_tools": True, "project_dir": "artifacts/demo",
             "target_dirs": ("src",), "root_only": True,
         })
+
+    def test_all_cli_entries_accept_and_bind_hundred_rounds(self):
+        for command in ("single", "chat", "goal"):
+            observed = []
+            with self.subTest(command=command), patch.object(cli, f"run_{command}", side_effect=lambda *args, **kwargs:
+                    observed.append(current_round_limit())):
+                cli.main([command, "--max-tool-rounds", "100"])
+            self.assertEqual(observed, [100])
+        for value in ("0", "101"):
+            with self.subTest(value=value), patch("builtins.input") as read, \
+                    contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                cli.main(["goal", "--max-tool-rounds", value])
+            read.assert_not_called()
 
     def test_preview_matches_actual_system_message_without_input_or_api_call(self) -> None:
         cases = [

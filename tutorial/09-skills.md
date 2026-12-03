@@ -220,7 +220,7 @@ system 中的使用说明会要求：任务适用时先读取完整正文，再�
 |---|---|
 | agent/skills.py | 扫描 Skill 目录，读取元信息，生成可用列表和使用说明 |
 | agent/cli.py | 每轮组装配置与目录，支持预览及禁用目录的实验 |
-| agent/prompts/knowledge_assistant.md | 说明应用列出的 Skill 可以提供适用的工作方法 |
+| agent/prompts/system_base.md | 说明应用列出的 Skill 可以提供适用的工作方法 |
 | agent/agent.py | 沿用请求组装与 ReAct 循环，无需增加 Skill 分支 |
 | agent/tools/files.py | 沿用 read_file，增加读取字节数和内容哈希日志 |
 | agent/tools/exec.py | 沿用命令执行，在沙盒中只读暴露 skills/ |

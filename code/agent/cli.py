@@ -17,6 +17,8 @@ from agent.skills import render_skill_catalog
 from agent.sessions import Session
 from agent.memory import MemoryContext, MemoryStore, bind_memory, checked_identifier
 from agent.runtime import RuntimeOptions, bind_runtime, runtime_prompt, runtime_turn
+from agent.goal import GoalRunner, PROMPTS
+from agent.tools.policy import MAX_TOOL_ROUNDS, bind_round_limit
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
 
@@ -182,11 +184,52 @@ def run_chat(
         _show_reply(reply)
 
 
+def run_goal(session: Session, instructions: str, *, context=None, trace_tools=False,
+             limits=None, feedback=None):
+    """确认的是 Markdown 计划；之后由阶段调度循环继续推进。"""
+    from agent.tools import exec as exec_tools
+    if not exec_tools.EXEC_SANDBOX:
+        raise ValueError("Goal 需要 EXEC_SANDBOX=true，以保护输入和独立验收的只读范围。")
+    runner = GoalRunner(session, instructions, context=context, trace_tools=trace_tools, limits=limits)
+    if runner.state is None:
+        if feedback:
+            raise ValueError("--goal-feedback 需要当前 Session 已有 Goal。")
+        runner.start(input("目标：").strip())
+    elif feedback:
+        runner.revise(feedback)
+    while True:
+        state = runner.state
+        if state["status"] == "done":
+            print("助手：" + state["last_verify"]["summary"])
+            for path in (state["last_exec"] or {}).get("artifacts", []):
+                print(f"[交付文件：{session.root / path}]")
+            print("[Goal 已通过验收] " + json.dumps({"used": state["used"], "usage": state["usage"]}, ensure_ascii=False))
+            return
+        if state["status"] == "awaiting_confirmation":
+            print(f"\n[待确认计划：{runner.directory / state['plan_file']}]")
+            print(runner.plan())
+            choice = input("输入“确认”执行；或输入修改意见重新规划；/exit 退出：").strip()
+            if choice in {"/exit", "/quit"}:
+                return
+            if choice == "确认":
+                runner.approve()
+            elif choice:
+                runner.revise(choice)
+            continue
+        print(f"[Goal 阶段：{state['phase']}；累计阶段 {state['used']['stages']}/{state['limits']['stages']}]")
+        runner.advance()
+        if runner.state["status"] in {"blocked", "budget_exhausted"}:
+            print(f"[Goal 未完成：{runner.state['status']}] {runner.state['reason']}")
+            if runner.state["last_record"]:
+                print(f"[阶段记录：{runner.directory / runner.state['last_record']}]")
+            return
+
+
 def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     parser = argparse.ArgumentParser(description="教程中的个人助手")
     subparsers = parser.add_subparsers(dest="command", required=True)
-    for command in ("single", "chat"):
+    for command in ("single", "chat", "goal"):
         command_parser = subparsers.add_parser(command)
         command_parser.add_argument("--resume", metavar="UUID", help="继续已有会话；未提供时由 Harness 新建会话并生成 UUID")
         command_parser.add_argument("--web-mode", choices=("off", "snapshot", "online"), default="off",
@@ -196,8 +239,8 @@ def main(argv: list[str] | None = None) -> None:
         command_parser.add_argument("--subagent-timeout", type=float, default=180, help="每项子任务运行上限秒数，不含排队")
         command_parser.add_argument("--subagent-context-window", type=int, default=96_000,
                                     help="每项子任务的本地上下文窗口，不能超过服务实际容量")
-        command_parser.add_argument("--max-tool-rounds", type=int, default=8, choices=range(1, 25),
-                                    metavar="N", help="主 Agent 最多执行的工具轮数，默认 8，上限 24")
+        command_parser.add_argument("--max-tool-rounds", type=int, default=8, choices=range(1, MAX_TOOL_ROUNDS + 1),
+                                    metavar="N", help=f"主 Agent 最多执行的工具轮数，默认 8，上限 {MAX_TOOL_ROUNDS}")
         command_parser.add_argument("--memory-user", metavar="USER", help="本地记忆用户标识；新会话默认 aning，恢复时沿用原值；不是登录凭证")
         command_parser.add_argument("--memory-project", metavar="PROJECT", help="稳定的记忆项目标识，例如 registration；独立于当前会话文件路径")
         command_parser.add_argument(
@@ -252,6 +295,13 @@ def main(argv: list[str] | None = None) -> None:
                 action="store_true",
                 help="禁用 Agent 工具调用；prompt 可手动提供工具清单，并支持粘贴多行内容",
             )
+        if command == "goal":
+            command_parser.add_argument("--max-goal-stages", type=int, help="整个 Goal 的累计阶段预算，默认 12")
+            command_parser.add_argument("--max-goal-requests", type=int, help="累计主模型请求预算，默认 80")
+            command_parser.add_argument("--max-goal-tools", type=int, help="累计工具调用预算，默认 120")
+            command_parser.add_argument("--goal-feedback", help="为已有 Goal 补充要求，生成新计划并重新等待确认")
+            command_parser.add_argument("--prompt-stage", choices=("plan", "exec", "verify"), default="plan",
+                                        help="配合 --print-system-prompt 查看某个阶段的最终提示词")
     lifecycle = subparsers.add_parser("session", help="归档或取消归档已有 Session")
     lifecycle.add_argument("action", choices=("archive", "unarchive"))
     lifecycle.add_argument("session_id")
@@ -269,6 +319,9 @@ def main(argv: list[str] | None = None) -> None:
             parser.error("--attachments 只接受工作区内的相对路径。")
 
     try:
+        if args.command == "goal" and any(value is not None and value <= 0 for value in (
+                args.max_goal_stages, args.max_goal_requests, args.max_goal_tools)):
+            raise ValueError("Goal 预算必须为正整数。")
         if not 0 < args.subagent_timeout <= 600 or args.subagent_context_window < 8192:
             raise ValueError("子任务超时须大于 0 且不超过 600 秒，上下文窗口至少为 8192。")
         for identifier in (args.memory_user, args.memory_project):
@@ -285,11 +338,11 @@ def main(argv: list[str] | None = None) -> None:
         session = Session.resume(WORKSPACE_ROOT, args.resume) if args.resume is not None else Session.create(WORKSPACE_ROOT)
         options = RuntimeOptions(
             args.web_mode, WORKSPACE_ROOT / "inputs/iphone-research/sources.json",
-            args.disable_subagents, args.subagent_workers, args.subagent_timeout,
+            args.disable_subagents or args.command == "goal", args.subagent_workers, args.subagent_timeout,
             args.subagent_context_window, args.disable_skills or getattr(args, "disable_tools", False), args.trace_context,
             args.max_tool_rounds,
         )
-        with session.activate(args.attachments), bind_runtime(options):
+        with session.activate(args.attachments), bind_runtime(options), bind_round_limit(args.max_tool_rounds):
             selection = session.state.get("memory")
             if selection is None:
                 selection = {"user_id": args.memory_user or "aning", "project_id": args.memory_project}
@@ -330,13 +383,24 @@ def main(argv: list[str] | None = None) -> None:
                     project["project_dir"], tuple(project["target_dirs"]), project["root_only"],
                     args.disable_skills or getattr(args, "disable_tools", False), session,
                 )
+                if args.command == "goal":
+                    instructions += "\n\n" + (PROMPTS / f"goal_{args.prompt_stage}.md").read_text(encoding="utf-8")
                 print(build_system_prompt(
                     instructions=instructions, attachments=attachments,
                     tool_catalog_in_prompt=getattr(args, "disable_tools", False),
                 ), end="")
                 return
             print(f"[Session: {session.id} 工作区: {session.root}]")
-            if args.command == "single":
+            if args.command == "goal":
+                instructions = _load_instructions(
+                    project["project_dir"], tuple(project["target_dirs"]), project["root_only"],
+                    args.disable_skills, session,
+                )
+                limits = {key: value for key, value in {"stages": args.max_goal_stages,
+                    "requests": args.max_goal_requests, "tools": args.max_goal_tools}.items() if value is not None}
+                run_goal(session, instructions, context=context, trace_tools=args.trace_tools,
+                         limits=limits, feedback=args.goal_feedback)
+            elif args.command == "single":
                 run_single(attachments, trace_tools=args.trace_tools, **instruction_options)
             else:
                 run_chat(attachments, disable_tools=args.disable_tools,

@@ -3,6 +3,8 @@
 from contextlib import contextmanager
 from contextvars import ContextVar
 
+MAX_TOOL_ROUNDS = 100
+
 _allowed: ContextVar[frozenset[str] | None] = ContextVar("allowed_tools", default=None)
 _round_limit: ContextVar[int] = ContextVar("round_limit", default=8)
 
@@ -13,8 +15,8 @@ def current_round_limit() -> int:
 
 @contextmanager
 def bind_round_limit(limit: int):
-    if type(limit) is not int or not 1 <= limit <= 24:
-        raise ValueError("主工具循环上限须为 1—24。")
+    if type(limit) is not int or not 1 <= limit <= MAX_TOOL_ROUNDS:
+        raise ValueError(f"主工具循环上限须为 1—{MAX_TOOL_ROUNDS}。")
     token = _round_limit.set(limit)
     try:
         yield

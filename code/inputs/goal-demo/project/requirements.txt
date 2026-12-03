@@ -1,0 +1,1 @@
+course-money==1.0.0

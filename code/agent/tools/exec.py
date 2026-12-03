@@ -9,6 +9,9 @@ import re
 import signal
 import subprocess
 import tempfile
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +23,25 @@ COMMAND_TIMEOUT_SECONDS = 30
 MAX_COMMAND_CHARS = 20_000
 MAX_OUTPUT_BYTES = 8_000
 EXEC_SANDBOX = os.getenv("EXEC_SANDBOX", "true").lower() == "true"
+
+
+@dataclass(frozen=True)
+class CommandPolicy:
+    """Goal 阶段由程序设置；模型不能通过 command 参数更改。"""
+    read_only: bool = False
+    protect_inputs: bool = False
+
+
+_policy: ContextVar[CommandPolicy] = ContextVar("command_policy", default=CommandPolicy())
+
+
+@contextmanager
+def bind_command_policy(policy: CommandPolicy):
+    token = _policy.set(policy)
+    try:
+        yield
+    finally:
+        _policy.reset(token)
 
 TOOL_DEFINITIONS = [
     {
@@ -60,6 +82,8 @@ def _command_environment() -> dict[str, str]:
 
 
 def _allowed_environment() -> tuple[str, ...]:
+    if _policy.get().read_only:
+        return ()
     names = tuple(dict.fromkeys(name.strip() for name in os.getenv("EXEC_ENV_ALLOWLIST", "").split(",") if name.strip()))
     if any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) for name in names):
         raise ValueError("EXEC_ENV_ALLOWLIST 必须是逗号分隔的环境变量名称。")
@@ -77,6 +101,8 @@ def _command_timeout() -> float:
 
 
 def _network_enabled() -> bool:
+    if _policy.get().read_only:
+        return False
     value = os.getenv("EXEC_NETWORK", "false").strip().lower()
     if value not in {"true", "false"}:
         raise ValueError("EXEC_NETWORK 必须是 true 或 false。")
@@ -110,6 +136,9 @@ def run_command(command: str) -> str:
     if EXEC_SANDBOX:
         return _run_sandbox(command)
 
+    if _policy.get() != CommandPolicy():
+        raise ValueError("Goal 命令需要 EXEC_SANDBOX=true，不能降级为无隔离执行。")
+
     scope = current_scope()
     directory = scope.root if scope is not None else WORKSPACE_DIR
     with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
@@ -130,7 +159,7 @@ def run_command(command: str) -> str:
             try:
                 os.killpg(process.pid, signal.SIGKILL)
             except ProcessLookupError:
-                pass  # 命令可能在超时判定后立即自行退出。
+                pass
             process.wait()
 
         stdout_text, stdout_truncated = _read_output(stdout)
@@ -163,10 +192,14 @@ def _run_sandbox(command: str) -> str:
         # 不绑定外层 /proc：其中其他进程的 root/cwd/fd 可能绕回外层文件系统。
         directory = scope.root
         invocation.extend(["--dev", "/dev", "--tmpfs", "/tmp", "--dir", "/workspace",
-                           "--bind", str(directory), str(directory)])
+                           "--ro-bind" if _policy.get().read_only else "--bind", str(directory), str(directory)])
+        if _policy.get().protect_inputs:
+            invocation.extend(["--ro-bind", str(directory / "inputs"), str(directory / "inputs")])
         if scope.skills.is_dir():
             invocation.extend(["--ro-bind", str(scope.skills), str(scope.skills)])
-        temporary_home = str(directory / "tmp")
+        # Session tmp/ 可能保存 Exec 的基线和日志，必须保留只读可见。
+        # Verify 的新缓存与临时输出放独立 /tmp，不遮住任何已有任务文件。
+        temporary_home = "/tmp" if _policy.get().read_only else str(directory / "tmp")
     else:
         directory = WORKSPACE_DIR
         skills_dir = WORKSPACE_DIR / "skills"

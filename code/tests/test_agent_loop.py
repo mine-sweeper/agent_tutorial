@@ -54,6 +54,28 @@ class AgentLoopTest(unittest.TestCase):
                 agent_module.chat_once([agent_module.Message("user", "任务")])
         self.assertEqual(execute.call_count, 1)
 
+    def test_hundred_tool_rounds_complete_and_excess_round_is_not_executed(self):
+        call = SimpleNamespace(id="call", function=SimpleNamespace(name="exec", arguments='{"command":"true"}'))
+        message = SimpleNamespace(content=None, tool_calls=[call], model_dump=lambda **kw: {
+            "role": "assistant", "tool_calls": [{"id": call.id, "type": "function", "function": {
+                "name": "exec", "arguments": call.function.arguments}}]})
+        tool = completion(message, "tool_calls", "tool")
+        final = completion(SimpleNamespace(content="完成", tool_calls=[]), "stop", "final")
+        with bind_round_limit(100), patch.object(agent_module, "create_chat_completion", side_effect=[
+                *([tool] * 100), final]) as model, patch.object(agent_module, "execute_tool", return_value='{}') as execute:
+            result = agent_module.chat_once([agent_module.Message("user", "长任务")])
+        self.assertEqual(execute.call_count, 100)
+        self.assertEqual(model.call_count, 101)
+        self.assertEqual(result.text, "完成")
+        with bind_round_limit(100), patch.object(agent_module, "create_chat_completion", return_value=tool), \
+                patch.object(agent_module, "execute_tool", return_value='{}') as execute:
+            with self.assertRaisesRegex(RuntimeError, "超过 100 轮"):
+                agent_module.chat_once([agent_module.Message("user", "超过上限的任务")])
+        self.assertEqual(execute.call_count, 100)
+        for limit in (0, 101, True):
+            with self.subTest(limit=limit), self.assertRaises(ValueError), bind_round_limit(limit):
+                pass
+
     def test_exec_result_goes_back_with_matching_call_id(self) -> None:
         call = SimpleNamespace(
             id="call_1",

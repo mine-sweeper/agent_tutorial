@@ -16,7 +16,7 @@ from agent.tools.registry import available_definitions
 from agent.tools.policy import current_round_limit
 
 logger = logging.getLogger(__name__)
-SYSTEM_PROMPT_PATH = Path(__file__).with_name("prompts") / "knowledge_assistant.md"
+SYSTEM_PROMPT_PATH = Path(__file__).with_name("prompts") / "system_base.md"
 @dataclass(frozen=True)
 class Message:
     role: str
@@ -148,6 +148,7 @@ def chat_once(
     max_rounds: int | None = None,
     request_options: dict[str, Any] | None = None,
     on_event: Callable[[dict], None] | None = None,
+    tool_result_transform: Callable[[str, str], str] | None = None,
 ) -> ModelReply:
     """运行一轮 Agent，并自动执行 API 返回的工具调用。"""
     request_messages = _build_request_messages(
@@ -203,6 +204,8 @@ def chat_once(
                 arguments = json.loads(call.function.arguments)
                 if not isinstance(arguments, dict):
                     raise ValueError("工具参数必须是 JSON 对象。")
+                if on_event:
+                    on_event({"event": "before_tool", "call_id": call.id, "name": name})
                 result = execute_tool(name, arguments)
                 if name == "dispatch_agents":
                     for item in json.loads(result).get("results", []):
@@ -213,6 +216,11 @@ def chat_once(
                         delegated["usage_complete"] &= usage.get("usage_complete", False)
             except (json.JSONDecodeError, TypeError, ValueError) as exc:
                 result = json.dumps({"error": str(exc)}, ensure_ascii=False)
+            if tool_result_transform:
+                result = tool_result_transform(call.id, result)
+            if on_event:
+                on_event({"event": "tool", "call_id": call.id, "name": name,
+                          "arguments": call.function.arguments, "result": result})
             if trace_tools:
                 tool_trace.append(
                     {
