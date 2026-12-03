@@ -71,21 +71,25 @@ system prompt（系统提示）就是应用随每次请求提供的一组长期�
 
 ### 1. 查看 prompt 文件
 
-进入 `code/agent/prompts/knowledge_assistant.md`，读一遍四个小节。想想每条内容是否长期适用，能否通过一个具体任务检查。
+进入 `code/agent/prompts/system_base.md`，读一遍四个小节。想想每条内容是否长期适用，能否通过一个具体任务检查。
 
 例如，“解释常见科学现象时先给结论”是长期适用的规则；“用两句话解释海陆风”是本轮任务，应该由用户提出，而不是永久写进助手规则。
 
 ### 2. 看它怎样进入请求
 
-在 `code/agent/llm.py` 中，`load_system_prompt()` 从 prompt 文件读取规则。`chat_once()` 把稳定规则放在 `messages` 的第一条 `system` 消息中，再按顺序附上本轮对话：
+代码把“准备对话”和“请求模型”分开处理：`code/agent/agent.py` 的 `load_system_prompt()` 从 prompt 文件读取规则，`_build_request_messages()` 将它放在请求消息的第一条 `system` 消息中，再接上本轮对话；`code/agent/llm.py` 负责把这些消息发给 Chat Completions API 并返回响应。也就是说，prompt 是请求里的 `system` 消息，不是拼进用户输入文本的末尾。
 
 ```python
+# agent.py：准备请求消息
+request_messages = [
+    {"role": "system", "content": system_prompt},
+    *[{"role": message.role, "content": message.content} for message in messages],
+]
+
+# llm.py：通过 Chat Completions API 发送
 completion = _client().chat.completions.create(
     model=model,
-    messages=[
-        {"role": "system", "content": system_prompt},
-        *[{"role": message.role, "content": message.content} for message in messages],
-    ],
+    messages=request_messages,
 )
 ```
 
@@ -110,7 +114,7 @@ docker compose exec agent python -m agent single
 
 ### 4. 练习：给助手加一条规则
 
-请在 `knowledge_assistant.md` 中新增一条你认为长期适用的规则，然后用下面的三个任务观察它：
+请在 `system_base.md` 中新增一条你认为长期适用的规则，然后用下面的三个任务观察它：
 
 1. 一个科学常识问题，例如“为什么天空在晴朗白天看起来是蓝色的？”；
 2. 一个需要具体数据才能判断的问题，例如“这组温度记录说明了什么？”；
