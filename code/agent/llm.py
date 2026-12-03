@@ -23,7 +23,8 @@ def _client() -> OpenAI:
     base_url = os.getenv("OPENAI_BASE_URL", "").strip()
     if base_url:
         options["base_url"] = base_url
-    return OpenAI(**options)
+    # 子任务有程序层截止时间；传输层不再自动重试，避免隐藏额外等待与调用。
+    return OpenAI(**options, max_retries=0, timeout=60)
 
 
 def create_chat_completion(

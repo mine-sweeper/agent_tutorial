@@ -7,6 +7,8 @@ import json
 import logging
 from contextlib import contextmanager
 from pathlib import Path
+from dataclasses import asdict
+from uuid import uuid4
 
 from agent.agent import Message, build_system_prompt, chat_once, chat_text_only, load_system_prompt
 from agent.context import ContextManager, ContextPolicy
@@ -14,6 +16,7 @@ from agent.project_instructions import build_instructions
 from agent.skills import render_skill_catalog
 from agent.sessions import Session
 from agent.memory import MemoryContext, MemoryStore, bind_memory, checked_identifier
+from agent.runtime import RuntimeOptions, bind_runtime, runtime_prompt, runtime_turn
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,8 +31,8 @@ def _memory_turn(session: Session | None, history: list[Message]):
     if session is None:
         yield
         return
-    with bind_memory(MemoryStore(session.workspace / "memory"), _memory_context(session),
-                     history[-1].content, len(history) - 1):
+    with runtime_turn(session), bind_memory(MemoryStore(session.workspace / "memory"), _memory_context(session),
+                                          history[-1].content, len(history) - 1):
         yield
 
 
@@ -41,6 +44,7 @@ def _load_instructions(
     session: Session | None = None,
 ) -> str:
     base_prompt = load_system_prompt()
+    base_prompt += "\n\n" + runtime_prompt()
     if not disable_skills:
         catalog = render_skill_catalog(WORKSPACE_ROOT)
         if catalog:
@@ -73,6 +77,18 @@ def _show_reply(reply) -> None:
         f"[completion_id={reply.completion_id} finish_reason={reply.finish_reason} "
         f"prompt_tokens={reply.prompt_tokens} completion_tokens={reply.completion_tokens}]"
     )
+    if getattr(reply, "model_requests", 0):
+        print(f"[主 Agent 请求={reply.model_requests} 本轮总耗时={reply.elapsed_seconds}s]")
+    if getattr(reply, "delegated_usage", None):
+        print("[子任务用量] " + json.dumps(reply.delegated_usage, ensure_ascii=False))
+
+
+def _save_metrics(session, reply):
+    if session is not None and getattr(reply, "model_requests", 0):
+        metrics = {key: asdict(reply)[key] for key in (
+            "model_requests", "elapsed_seconds", "prompt_tokens", "completion_tokens", "delegated_usage")}
+        (session.control / f"turn-{uuid4()}.json").write_text(
+            json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def run_single(
@@ -103,6 +119,7 @@ def run_single(
         )
     history.append(Message(role="assistant", content=reply.text))
     _save_turn(session, history, context)
+    _save_metrics(session, reply)
     _show_reply(reply)
 
 
@@ -161,6 +178,7 @@ def run_chat(
 
         history.append(Message(role="assistant", content=reply.text))
         _save_turn(session, history, context)
+        _save_metrics(session, reply)
         _show_reply(reply)
 
 
@@ -171,6 +189,15 @@ def main(argv: list[str] | None = None) -> None:
     for command in ("single", "chat"):
         command_parser = subparsers.add_parser(command)
         command_parser.add_argument("--resume", metavar="UUID", help="继续已有会话；未提供时由 Harness 新建会话并生成 UUID")
+        command_parser.add_argument("--web-mode", choices=("off", "snapshot", "online"), default="off",
+                                    help="网页工具模式；snapshot 只查固定材料，online 读取公开站点")
+        command_parser.add_argument("--disable-subagents", action="store_true", help="关闭分派工具，进行单 Agent 对照")
+        command_parser.add_argument("--subagent-workers", type=int, choices=(1, 2, 3), default=3)
+        command_parser.add_argument("--subagent-timeout", type=float, default=180, help="每项子任务运行上限秒数，不含排队")
+        command_parser.add_argument("--subagent-context-window", type=int, default=96_000,
+                                    help="每项子任务的本地上下文窗口，不能超过服务实际容量")
+        command_parser.add_argument("--max-tool-rounds", type=int, default=8, choices=range(1, 25),
+                                    metavar="N", help="主 Agent 最多执行的工具轮数，默认 8，上限 24")
         command_parser.add_argument("--memory-user", metavar="USER", help="本地记忆用户标识；新会话默认 aning，恢复时沿用原值；不是登录凭证")
         command_parser.add_argument("--memory-project", metavar="PROJECT", help="稳定的记忆项目标识，例如 registration；独立于当前会话文件路径")
         command_parser.add_argument(
@@ -242,6 +269,8 @@ def main(argv: list[str] | None = None) -> None:
             parser.error("--attachments 只接受工作区内的相对路径。")
 
     try:
+        if not 0 < args.subagent_timeout <= 600 or args.subagent_context_window < 8192:
+            raise ValueError("子任务超时须大于 0 且不超过 600 秒，上下文窗口至少为 8192。")
         for identifier in (args.memory_user, args.memory_project):
             if identifier is not None:
                 checked_identifier(identifier)
@@ -254,7 +283,13 @@ def main(argv: list[str] | None = None) -> None:
                 summary_tokens=args.summary_tokens if args.summary_tokens is not None else min(768, args.output_reserve),
             ), trace=args.trace_context)
         session = Session.resume(WORKSPACE_ROOT, args.resume) if args.resume is not None else Session.create(WORKSPACE_ROOT)
-        with session.activate(args.attachments):
+        options = RuntimeOptions(
+            args.web_mode, WORKSPACE_ROOT / "inputs/iphone-research/sources.json",
+            args.disable_subagents, args.subagent_workers, args.subagent_timeout,
+            args.subagent_context_window, args.disable_skills or getattr(args, "disable_tools", False), args.trace_context,
+            args.max_tool_rounds,
+        )
+        with session.activate(args.attachments), bind_runtime(options):
             selection = session.state.get("memory")
             if selection is None:
                 selection = {"user_id": args.memory_user or "aning", "project_id": args.memory_project}

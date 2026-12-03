@@ -7,11 +7,13 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 from agent.context import ContextManager
 from agent.llm import create_chat_completion
 from agent.tools import TOOL_DEFINITIONS, execute_tool
+from agent.tools.registry import available_definitions
+from agent.tools.policy import current_round_limit
 
 logger = logging.getLogger(__name__)
 SYSTEM_PROMPT_PATH = Path(__file__).with_name("prompts") / "knowledge_assistant.md"
@@ -30,6 +32,9 @@ class ModelReply:
     completion_tokens: int | None
     tool_calls: tuple[str, ...] = ()
     tool_trace: tuple[dict[str, Any], ...] = ()
+    model_requests: int = 0
+    elapsed_seconds: float = 0
+    delegated_usage: dict[str, Any] | None = None
 
 
 def load_system_prompt() -> str:
@@ -140,6 +145,9 @@ def chat_once(
     attachments: Sequence[str] = (),
     trace_tools: bool = False,
     context: ContextManager | None = None,
+    max_rounds: int | None = None,
+    request_options: dict[str, Any] | None = None,
+    on_event: Callable[[dict], None] | None = None,
 ) -> ModelReply:
     """运行一轮 Agent，并自动执行 API 返回的工具调用。"""
     request_messages = _build_request_messages(
@@ -152,14 +160,23 @@ def chat_once(
     have_usage = False
     started_at = perf_counter()
     before = _summary_usage(context)
+    tools = available_definitions()
+    max_rounds = current_round_limit() if max_rounds is None else max_rounds
+    delegated = {"tasks": 0, "model_requests": 0, "prompt_tokens": 0,
+                 "completion_tokens": 0, "usage_complete": True}
 
-    for round_number in range(9):
+    for round_number in range(max_rounds + 1):
         selected_messages = request_messages
-        options = {}
+        options = dict(request_options or {})
         if context is not None:
-            selected_messages = context.prepare(request_messages, TOOL_DEFINITIONS, create_chat_completion)
+            selected_messages = context.prepare(request_messages, tools, create_chat_completion)
             options["max_tokens"] = context.policy.output_reserve
-        completion = create_chat_completion(selected_messages, tools=TOOL_DEFINITIONS, **options)
+        if on_event:
+            on_event({"event": "request"})
+        completion = create_chat_completion(selected_messages, tools=tools, **options)
+        if on_event:
+            on_event({"event": "completion", "prompt_tokens": completion.usage.prompt_tokens if completion.usage else None,
+                      "completion_tokens": completion.usage.completion_tokens if completion.usage else None})
         if not completion.choices:
             raise RuntimeError("模型响应中没有候选回答。")
 
@@ -169,11 +186,13 @@ def chat_once(
             completion_tokens_total += completion.usage.completion_tokens
 
         choice = completion.choices[0]
+        if choice.finish_reason == "length":
+            raise RuntimeError("模型输出被截断；本次未执行不完整的工具调用，请检查输出预算。")
         tool_calls = choice.message.tool_calls or []
         if not tool_calls:
             break
-        if round_number == 8:
-            raise RuntimeError("工具调用超过 8 轮，已停止以避免无限循环。")
+        if round_number == max_rounds:
+            raise RuntimeError(f"工具调用超过 {max_rounds} 轮，已停止以避免无限循环。")
 
         # 保留模型提出的调用消息，后续才能把对应的工具结果发回去。
         request_messages.append(choice.message.model_dump(exclude_none=True))
@@ -185,6 +204,13 @@ def chat_once(
                 if not isinstance(arguments, dict):
                     raise ValueError("工具参数必须是 JSON 对象。")
                 result = execute_tool(name, arguments)
+                if name == "dispatch_agents":
+                    for item in json.loads(result).get("results", []):
+                        delegated["tasks"] += 1
+                        usage = item.get("usage", {})
+                        for key in ("model_requests", "prompt_tokens", "completion_tokens"):
+                            delegated[key] += usage.get(key, 0) or 0
+                        delegated["usage_complete"] &= usage.get("usage_complete", False)
             except (json.JSONDecodeError, TypeError, ValueError) as exc:
                 result = json.dumps({"error": str(exc)}, ensure_ascii=False)
             if trace_tools:
@@ -207,7 +233,7 @@ def chat_once(
             [call.function.name for call in tool_calls],
         )
     else:  # pragma: no cover - loop exits through final response or explicit limit
-        raise RuntimeError("工具调用超过 8 轮，已停止以避免无限循环。")
+        raise RuntimeError(f"工具调用超过 {max_rounds} 轮，已停止以避免无限循环。")
 
     elapsed_ms = round((perf_counter() - started_at) * 1000)
     logger.info("agent_turn elapsed_ms=%d tool_calls=%s", elapsed_ms, called_tools)
@@ -226,4 +252,7 @@ def chat_once(
         completion_tokens=usage_values[1],
         tool_calls=tuple(called_tools),
         tool_trace=tuple(tool_trace),
+        model_requests=round_number + 1,
+        elapsed_seconds=round(perf_counter() - started_at, 3),
+        delegated_usage=delegated if delegated["tasks"] else None,
     )

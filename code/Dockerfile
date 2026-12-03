@@ -14,6 +14,7 @@ RUN pip install --no-cache-dir -r requirements.txt -i https://pypi.tuna.tsinghua
 
 COPY agent ./agent
 COPY skills ./skills
+COPY tests ./tests
 RUN mkdir -p /workspace/inputs /workspace/artifacts /workspace/sessions /workspace/.session-state /workspace/memory
 
 # 保持容器运行，方便 docker compose exec 进入运行示例。

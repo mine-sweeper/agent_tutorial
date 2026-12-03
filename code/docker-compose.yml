@@ -7,6 +7,7 @@ services:
       OPENAI_MODEL: ${OPENAI_MODEL:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
       EXEC_SANDBOX: ${EXEC_SANDBOX:-true}
+      BRAVE_SEARCH_API_KEY: ${BRAVE_SEARCH_API_KEY:-}
     volumes:
       - ./inputs:/workspace/inputs:ro
       - ./AGENTS.md:/workspace/AGENTS.md:ro

@@ -25,6 +25,7 @@ finally:
         sys.modules["agent.llm"] = previous_llm
 
 from agent.tools import exec as exec_module
+from agent.tools.policy import bind_round_limit
 
 
 def completion(message, finish_reason: str, completion_id: str):
@@ -36,6 +37,23 @@ def completion(message, finish_reason: str, completion_id: str):
 
 
 class AgentLoopTest(unittest.TestCase):
+    def test_truncated_response_does_not_execute_partial_tool_call(self):
+        response = completion(SimpleNamespace(content="半份 JSON", tool_calls=[object()]), "length", "truncated")
+        with patch.object(agent_module, "create_chat_completion", return_value=response), patch.object(
+            agent_module, "execute_tool") as execute:
+            with self.assertRaisesRegex(RuntimeError, "输出被截断"):
+                agent_module.chat_once([agent_module.Message("user", "任务")])
+        execute.assert_not_called()
+
+    def test_configured_round_limit_stops_before_executing_excess_call(self):
+        call = SimpleNamespace(id="call", function=SimpleNamespace(name="exec", arguments='{"command":"true"}'))
+        message = SimpleNamespace(content=None, tool_calls=[call], model_dump=lambda **kw: {"role": "assistant", "tool_calls": []})
+        with bind_round_limit(1), patch.object(agent_module, "create_chat_completion", return_value=completion(
+            message, "tool_calls", "tool")), patch.object(agent_module, "execute_tool", return_value='{}') as execute:
+            with self.assertRaisesRegex(RuntimeError, "超过 1 轮"):
+                agent_module.chat_once([agent_module.Message("user", "任务")])
+        self.assertEqual(execute.call_count, 1)
+
     def test_exec_result_goes_back_with_matching_call_id(self) -> None:
         call = SimpleNamespace(
             id="call_1",

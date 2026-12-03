@@ -1,0 +1,41 @@
+{
+  "description": "从六份 Apple 美国发布公告整理的教学摘记，不是网页全文或完整价格档案。仅保留已核对的起售价；其他容量价格未提供，不能推算。",
+  "pages": [
+    {
+      "title": "2022 — Apple introduces iPhone 14 and iPhone 14 Plus",
+      "url": "https://www.apple.com/newsroom/2022/09/apple-introduces-iphone-14-and-iphone-14-plus/",
+      "retrieved_at": "2026-12-03",
+      "text": "教学摘记；来源发布日期：2022-09-07。美国市场 iPhone 14、iPhone 14 Plus，容量均为 128GB、256GB、512GB。公告整机起售价分别为 799、899 美元，折抵前；公告注明该价格含需运营商激活的 30 美元即时优惠。正文没有逐容量价目表，256GB、512GB 首发价格在本摘记中未确认。iPhone 14 于 9 月 16 日上市，Plus 于 10 月 7 日上市。官方重点介绍卫星紧急 SOS、车祸检测和相机改进；卫星紧急 SOS 在美国和加拿大 11 月上线，不能说 9 月发售当天就能使用。"
+    },
+    {
+      "title": "2022 — Apple debuts iPhone 14 Pro and iPhone 14 Pro Max",
+      "url": "https://www.apple.com/newsroom/2022/09/apple-debuts-iphone-14-pro-and-iphone-14-pro-max/",
+      "retrieved_at": "2026-12-03",
+      "text": "教学摘记；来源发布日期：2022-09-07。iPhone 14 Pro、iPhone 14 Pro Max，均提供 128GB、256GB、512GB、1TB。美国公告整机起售价分别为 999、1099 美元，折抵前；其余容量价格未在本摘记确认。9 月 16 日上市。官方重点介绍首次引入的灵动岛（Dynamic Island）、iPhone 首次使用的 4800 万像素主摄和全天候显示。灵动岛适用于这两款 Pro 机型，不能套用给普通 iPhone 14。"
+    },
+    {
+      "title": "2023 — Apple debuts iPhone 15 and iPhone 15 Plus",
+      "url": "https://www.apple.com/newsroom/2023/09/apple-debuts-iphone-15-and-iphone-15-plus/",
+      "retrieved_at": "2026-12-03",
+      "text": "教学摘记；来源发布日期：2023-09-12。iPhone 15、iPhone 15 Plus，均提供 128GB、256GB、512GB。美国公告起售价分别为 799、899 美元，折抵前；运营商激活价格条件需结合公告脚注核对，不把它当作所有购买方式的统一价。其余容量价格未在本摘记确认。9 月 22 日上市。普通版新增灵动岛、4800 万像素主摄和 USB-C 接口。灵动岛此前已经出现在 iPhone 14 Pro 上，所以这里只能说普通版新增，不能说 iPhone 产品史上首次。"
+    },
+    {
+      "title": "2023 — Apple unveils iPhone 15 Pro and iPhone 15 Pro Max",
+      "url": "https://www.apple.com/newsroom/2023/09/apple-unveils-iphone-15-pro-and-iphone-15-pro-max/",
+      "retrieved_at": "2026-12-03",
+      "text": "教学摘记；来源发布日期：2023-09-12。iPhone 15 Pro 提供 128GB、256GB、512GB、1TB，美国公告起售价 999 美元。iPhone 15 Pro Max 从 256GB 起，另有 512GB、1TB，起售价 1199 美元；没有 128GB 版。其他容量首发价格未在本摘记确认。9 月 22 日上市。官方重点介绍钛金属设计、操作按钮和 A17 Pro；5 倍长焦为这一代 Pro Max 独有，不能套用给 iPhone 15 Pro。"
+    },
+    {
+      "title": "2024 — Apple introduces iPhone 16 and iPhone 16 Plus",
+      "url": "https://www.apple.com/newsroom/2024/09/apple-introduces-iphone-16-and-iphone-16-plus/",
+      "retrieved_at": "2026-12-03",
+      "text": "教学摘记；来源发布日期：2024-09-09。iPhone 16、iPhone 16 Plus，均提供 128GB、256GB、512GB。美国公告起售价分别为 799、899 美元，其他容量首发价格未在本摘记确认；购买方式、运营商激活和优惠条件需另核对。9 月 20 日上市。官方重点介绍相机控制（Camera Control）、A18 和面向 Apple Intelligence 的设计。Apple Intelligence 分批推出，宣传支持不代表首发当天所有功能均可用。相机控制可作为两款机型的一个新增功能亮点。"
+    },
+    {
+      "title": "2024 — Apple debuts iPhone 16 Pro and iPhone 16 Pro Max",
+      "url": "https://www.apple.com/newsroom/2024/09/apple-debuts-iphone-16-pro-and-iphone-16-pro-max/",
+      "retrieved_at": "2026-12-03",
+      "text": "教学摘记；来源发布日期：2024-09-09。iPhone 16 Pro 提供 128GB、256GB、512GB、1TB，美国公告起售价 999 美元。iPhone 16 Pro Max 提供 256GB、512GB、1TB，起售价 1199 美元；其他容量首发价格未在本摘记确认。9 月 20 日上市。官方重点介绍 A18 Pro、相机控制、较大屏幕和视频能力；两款均有 5 倍长焦。相机控制是本代新增功能；不能把前代已有的功能写成整个 iPhone 产品史上首次。"
+    }
+  ]
+}

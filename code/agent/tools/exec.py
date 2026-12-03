@@ -26,7 +26,7 @@ TOOL_DEFINITIONS = [
         "function": {
             "name": "exec",
             "description": (
-                "在当前会话工作目录运行一条 Bash 命令，可用来查看文件、搜索、联网获取公开资料、"
+                "在当前会话工作目录运行一条 Bash 命令，可用来查看文件、在本地搜索、"
                 "编写和运行 Python 脚本。返回退出码、标准输出和标准错误；单次最多运行 30 秒。"
             ),
             "parameters": {
