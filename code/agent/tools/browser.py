@@ -90,7 +90,7 @@ class BrowserSession:
                     or parsed.path not in {"", "/"}):
                 raise ValueError("demo 只允许 https://docs.agent.test/，仅加载本地示例网页。")
             return url
-        return _checked_url(url, self.config.hosts)
+        return _checked_url(url, hosts=self.config.hosts)
 
     def _route(self, route):
         request = route.request

@@ -34,7 +34,7 @@ status: completed 或 partial；summary: 简短结论；
 evidence: 对象数组，每项含 source（URL 或材料相对路径）、detail（该来源支持什么）；
 artifacts: 已通过 write_file 成功写入的 artifacts/... 路径数组。
 详细记录放交付物，summary 用 1—3 句话且不超过 800 字，不把逐型号完整记录重复放进去；evidence 不超过 12 项，每项 detail 不超过 500 字，交付物不超过 4 个。
-无法取得的事实必须标为未确认。不得按容量加价规律推算历史价格，不把起售价当成全部容量价格。
+无法取得的事实必须标为未确认，不把推断或已有知识写成本次已取证的事实。
 工具返回成功不代表研究完整；存在缺项、冲突或未经核对的关键事实时返回 partial。
 """
 
@@ -127,7 +127,8 @@ def _prepare(config: DispatchConfig, task: dict, batch_id: str) -> Session:
         "workspace": str(child.workspace), "session_id": child.id,
         "task": task["task"], "rules": config.rules,
         "web_mode": config.web.mode, "web_snapshot": str(config.web.snapshot) if config.web.snapshot else None,
-        "web_hosts": config.web.hosts, "child_window": config.child_window,
+        "web_hosts": config.web.hosts,
+        "child_window": config.child_window,
         "trace_context": config.trace_context,
     })
     return child
@@ -292,8 +293,9 @@ def worker(request_path: Path):
             usage["completion_tokens"] += value["completion_tokens"] or 0
         _atomic_json(child.control / "usage.json", usage)
 
+    hosts = request.get("web_hosts")
     web = WebConfig(request["web_mode"], Path(request["web_snapshot"]) if request["web_snapshot"] else None,
-                    tuple(request["web_hosts"]))
+                    tuple(hosts) if hosts is not None else None)
     tools = CHILD_TOOLS if web.mode != "off" else CHILD_TOOLS[:2]
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     with child.activate([]), bind_tools(tools), bind_web(web), request_purpose("subagent"), trace_contents(request["trace_context"]):

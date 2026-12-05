@@ -261,7 +261,7 @@ def main(argv: list[str] | None = None) -> None:
         command_parser.add_argument("--web-mode", choices=("off", "snapshot", "online"), default="off",
                                     help="网页工具模式；snapshot 只查固定材料，online 读取公开站点")
         command_parser.add_argument("--web-hosts", nargs="+", default=None,
-                                    help="允许读取的明确主机名；默认仍为 Apple 站点")
+                                    help="可选的网页工具站点范围；未提供时允许公开站点")
         command_parser.add_argument("--browser-mode", choices=("off", "demo", "online"), default="off",
                                     help="浏览器工具；demo 使用本地示例网页，online 访问允许的公开站点")
         command_parser.add_argument("--browser-hosts", nargs="+", default=["docs.python.org"],
