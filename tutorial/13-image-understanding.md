@@ -115,7 +115,7 @@ python /workspace/skills/image-understanding/scripts/understand.py --path inputs
 
 ### 3. 给沙盒配置网络和环境变量
 
-第六章把文件访问、网络和环境变量都纳入工具运行边界。关闭网络是当时的配置，不是“使用沙盒就必须断网”。本章继续隔离文件访问，同时允许脚本调用外部视觉服务。
+第六章把文件访问、网络和环境变量都纳入工具运行边界。网络可以按任务需要开启或关闭，使用沙盒不等于必须断网。本章继续隔离文件访问，同时允许脚本调用外部视觉服务。
 
 [tools/exec.py](../code/agent/tools/exec.py) 根据三个配置决定运行方式：
 

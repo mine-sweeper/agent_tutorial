@@ -252,7 +252,7 @@ python /workspace/skills/code-review/scripts/number_lines.py inputs/example.py
 
 本章的会话沙盒也不绑定外层 `/proc`。外层进程的 `root`、`cwd`、`fd` 等入口可能暴露原本没打算提供的文件路径，因此不能直接沿用整份外层进程视图。此实现用于本章的文本、文件和 Python 脚本任务；需要依赖 `/proc` 的程序应另行评估执行环境，不能为让命令通过而挂回整个外层目录。
 
-命令仍受第六章的 30 秒超时、输出大小限制、环境变量白名单和网络隔离约束。`HOME`、`TMPDIR` 指向本会话的 `tmp/`，避免默认把工作文件放到共享的用户目录。
+命令仍受超时、输出大小和环境变量白名单约束；默认超时为 30 秒，可通过 `EXEC_TIMEOUT_SECONDS` 调整。设置 `EXEC_NETWORK=true` 后沙盒内命令可联网，设为 `false` 则关闭网络。`HOME`、`TMPDIR` 指向本会话的 `tmp/`，避免默认把工作文件放到共享的用户目录。
 
 当前会话目录整体可写挂载，`exec` 可以生成工作文件和脚本；`write_file` 的写入范围则更窄，只允许 `artifacts/`。原始附件库在外层只读挂载，任务中应保留会话附件副本，必要的修改在工作副本上完成。公共 Skill 始终只读挂载。
 
