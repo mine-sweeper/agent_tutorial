@@ -1,14 +1,18 @@
 """批处理走实际循环，检查提交唯一答案、逐次用量和错误留痕。"""
 
 import json
+import importlib
+from contextlib import contextmanager
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+from unittest.mock import Mock
 
 from agent import agent as loop
 from agent.batch import run_batch
+from agent.compare_usage import compare
 from agent.runtime import RuntimeOptions, bind_runtime, runtime_turn
 from agent.sessions import Session
 from agent.tools.web import checked_hosts, web_read
@@ -34,9 +38,19 @@ class BatchTest(unittest.TestCase):
         with patch("agent.batch._load_instructions", return_value="测试规则"):
             return run_batch("公开任务", output, workspace=self.workspace, **kwargs)
 
+    @contextmanager
+    def model(self, **kwargs):
+        llm = importlib.import_module("agent.llm")
+        create = Mock(**kwargs)
+        client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+        with patch.object(llm, "_client", return_value=client), \
+                patch.object(loop, "create_chat_completion", llm.create_chat_completion), \
+                patch.dict("os.environ", {"OPENAI_MODEL": "test-model"}):
+            yield create
+
     def test_original_answer_and_new_session_on_each_trial(self):
         answer = "```markdown\n| 游戏 | 公司 |\n|---|---|\n| A | B |\n```"
-        with patch.object(loop, "create_chat_completion", return_value=completion(answer)):
+        with self.model(return_value=completion(answer)):
             first = self.run_task(self.workspace / "out1")
             second = self.run_task(self.workspace / "out2")
         self.assertNotEqual(first["session_id"], second["session_id"])
@@ -48,10 +62,10 @@ class BatchTest(unittest.TestCase):
             self.run_task(self.workspace / "out1")
 
     def test_missing_usage_and_error_are_not_zero_cost_success(self):
-        with patch.object(loop, "create_chat_completion", return_value=completion("结果", usage=False)):
+        with self.model(return_value=completion("结果", usage=False)):
             result = self.run_task(self.workspace / "unknown")
         self.assertFalse(result["usage_complete"])
-        with patch.object(loop, "create_chat_completion", side_effect=TimeoutError("test")):
+        with self.model(side_effect=TimeoutError("test")):
             with self.assertRaises(TimeoutError):
                 self.run_task(self.workspace / "failed")
         failed = json.loads((self.workspace / "failed/metrics.json").read_text())
@@ -61,7 +75,7 @@ class BatchTest(unittest.TestCase):
 
     def test_excess_tool_round_retains_completed_calls(self):
         tool = SimpleNamespace(id="call", function=SimpleNamespace(name="read_file", arguments='{"path":"x"}'))
-        with patch.object(loop, "create_chat_completion", return_value=completion(None, tool=tool)), \
+        with self.model(return_value=completion(None, tool=tool)), \
                 patch.object(loop, "execute_tool", return_value="data"):
             with self.assertRaisesRegex(RuntimeError, "超过"):
                 self.run_task(self.workspace / "limited", options=RuntimeOptions(
@@ -70,6 +84,35 @@ class BatchTest(unittest.TestCase):
         self.assertEqual(metrics["model_requests"], 2)
         self.assertEqual(metrics["tool_calls"], 1)
         self.assertEqual(metrics["prompt_tokens"], 20)
+
+    def test_router_classification_is_counted_once_in_batch(self):
+        with self.model(side_effect=[completion('{"route":"direct"}'), completion("回答")]):
+            result = self.run_task(self.workspace / "routed", router_model="cheap")
+        self.assertEqual(result["model_requests"], 2)
+        self.assertEqual(result["prompt_tokens"], 20)
+        self.assertEqual(result["routing"]["route"], "direct")
+        self.assertFalse(result["cache_usage_complete"])
+
+    def test_hello_compares_baseline_and_routing_including_classification(self):
+        baseline, routed = self.workspace / "hello-plain", self.workspace / "hello-route"
+        with self.model(side_effect=[completion("你好！"), completion('{"route":"direct"}'), completion("你好！")]) as calls, \
+                patch("agent.batch._load_instructions", return_value="测试规则"):
+            plain = run_batch("你好", baseline, workspace=self.workspace, window=32_000, output_reserve=2048)
+            via_route = run_batch("你好", routed, workspace=self.workspace, window=32_000,
+                                  output_reserve=2048, router_model="cheap")
+        self.assertEqual([c.kwargs["model"] for c in calls.call_args_list], ["test-model", "cheap", "cheap"])
+        self.assertEqual([plain["model_requests"], via_route["model_requests"]], [1, 2])
+        self.assertEqual([plain["tool_calls"], via_route["tool_calls"]], [0, 0])
+        self.assertEqual(via_route["prompt_tokens"], 2 * plain["prompt_tokens"])
+        self.assertTrue(all(c.kwargs["messages"][-1]["content"] == "你好" for c in calls.call_args_list))
+        self.assertIn("tools", calls.call_args_list[0].kwargs)
+        self.assertTrue(all("tools" not in c.kwargs for c in calls.call_args_list[1:]))
+        for path in (baseline, routed):
+            self.assertEqual((path / "answer.md").read_text(), "你好！")
+        table = compare([baseline, routed])
+        self.assertIn("总耗时（秒）", table)
+        self.assertIn("不使用路由", table)
+        self.assertIn("路由→直接回答", table)
 
     def test_explicit_hosts_flow_to_runtime_and_child_dispatch(self):
         hosts = checked_hosts(["STORE.STEAMPOWERED.COM", "thegameawards.com"])

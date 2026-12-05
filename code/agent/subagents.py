@@ -19,6 +19,7 @@ from typing import Callable
 from uuid import uuid4
 
 from agent.sessions import Session
+from agent.request_trace import request_purpose, trace_contents
 from agent.tools.policy import bind_tools
 from agent.tools.web import WebConfig, bind_web
 from agent.workspace import ToolScope
@@ -295,7 +296,7 @@ def worker(request_path: Path):
                     tuple(request["web_hosts"]))
     tools = CHILD_TOOLS if web.mode != "off" else CHILD_TOOLS[:2]
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    with child.activate([]), bind_tools(tools), bind_web(web):
+    with child.activate([]), bind_tools(tools), bind_web(web), request_purpose("subagent"), trace_contents(request["trace_context"]):
         context = ContextManager(ContextPolicy(mode="full", window=request["child_window"],
                                               output_reserve=4096), trace=request["trace_context"])
         history = [Message("user", request["task"])]

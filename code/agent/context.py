@@ -7,6 +7,7 @@ import json
 import logging
 from dataclasses import asdict, dataclass
 from typing import Any, Callable, Sequence
+from agent.request_trace import request_purpose
 
 logger = logging.getLogger(__name__)
 
@@ -137,7 +138,8 @@ class ContextManager:
                         request_size(messages), self.policy.input_limit, len(batch))
             if self.trace:
                 logger.info("context_summary_content %s", encode(messages))
-            response = complete(messages, max_tokens=self.policy.summary_tokens)
+            with request_purpose("summary"):
+                response = complete(messages, max_tokens=self.policy.summary_tokens)
             self.summary_calls += 1
             if response.usage:
                 self.summary_prompt_tokens += response.usage.prompt_tokens

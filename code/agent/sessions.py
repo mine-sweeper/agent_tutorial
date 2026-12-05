@@ -13,6 +13,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from agent.workspace import ToolScope, bind_scope
+from agent.request_trace import request_trace
 
 logger = logging.getLogger(__name__)
 MAX_ATTACHMENT_BYTES = 10_000_000
@@ -150,7 +151,7 @@ class Session:
                 f"%(asctime)s %(levelname)s session_id={self.id} %(message)s"))
             logging.getLogger().addHandler(handler)
             try:
-                with bind_scope(self.scope):
+                with bind_scope(self.scope), request_trace(self.control / "requests.jsonl", self.id):
                     logger.info("session_open workspace=%s history_messages=%d", self.root, len(self.state["history"]))
                     yield self
             finally:

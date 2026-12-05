@@ -12,6 +12,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from agent.agent import Message, chat_once
+from agent.request_trace import request_purpose
 from agent.context import ContextManager, ContextPolicy
 from agent.tools.exec import CommandPolicy, bind_command_policy
 from agent.tools.policy import bind_tools
@@ -302,7 +303,7 @@ class GoalRunner:
             record["plan_sha256"] = self.state["plan_sha256"]
             messages = [Message("user", json.dumps(payload, ensure_ascii=False))]
             with bind_tools(tools), bind_command_policy(CommandPolicy(
-                    read_only=phase == "verify", protect_inputs=True)):
+                    read_only=phase == "verify", protect_inputs=True)), request_purpose(f"goal_{phase}"):
                 for attempt in range(2 if phase == "verify" else 1):
                     reply = chat_once(
                         messages, instructions=instructions, trace_tools=self.trace_tools,

@@ -108,13 +108,14 @@ def chat_text_only(
     instructions: str | None = None,
     attachments: Sequence[str] = (),
     context: ContextManager | None = None,
+    request_options: dict[str, Any] | None = None,
 ) -> ModelReply:
     """只发送普通对话，不向 API 提供函数工具定义。"""
     request_messages = _build_request_messages(
         messages, instructions, attachments, tool_catalog_in_prompt=True
     )
     before = _summary_usage(context)
-    options = {}
+    options = dict(request_options or {})
     if context is not None:
         request_messages = context.prepare(request_messages, (), create_chat_completion)
         options["max_tokens"] = context.policy.output_reserve
@@ -198,6 +199,7 @@ def chat_once(
         # 保留模型提出的调用消息，后续才能把对应的工具结果发回去。
         request_messages.append(choice.message.model_dump(exclude_none=True))
         for call in tool_calls:
+            tool_started = perf_counter()
             name = call.function.name
             called_tools.append(name)
             try:
@@ -218,9 +220,11 @@ def chat_once(
                 result = json.dumps({"error": str(exc)}, ensure_ascii=False)
             if tool_result_transform:
                 result = tool_result_transform(call.id, result)
+            tool_elapsed = round(perf_counter() - tool_started, 6)
             if on_event:
                 on_event({"event": "tool", "call_id": call.id, "name": name,
-                          "arguments": call.function.arguments, "result": result})
+                          "arguments": call.function.arguments, "result": result,
+                          "elapsed_seconds": tool_elapsed})
             if trace_tools:
                 tool_trace.append(
                     {
@@ -229,6 +233,7 @@ def chat_once(
                         "name": name,
                         "arguments": call.function.arguments,
                         "result": result,
+                        "elapsed_seconds": tool_elapsed,
                     }
                 )
                 logger.info("tool_detail %s", json.dumps(tool_trace[-1], ensure_ascii=False))

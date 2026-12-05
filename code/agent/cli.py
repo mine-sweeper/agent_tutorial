@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 from contextlib import contextmanager
 from pathlib import Path
 from dataclasses import asdict
@@ -20,6 +21,7 @@ from agent.runtime import RuntimeOptions, bind_runtime, runtime_prompt, runtime_
 from agent.tools.web import checked_hosts
 from agent.goal import GoalRunner, PROMPTS
 from agent.tools.policy import MAX_TOOL_ROUNDS, bind_round_limit
+from agent.request_trace import trace_contents
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
 
@@ -103,6 +105,8 @@ def run_single(
     context: ContextManager | None = None,
     disable_skills: bool = False,
     session: Session | None = None,
+    router_model: str | None = None,
+    router_thinking: str = "default",
 ) -> None:
     user_text = input("你：").strip()
     if not user_text:
@@ -113,12 +117,20 @@ def run_single(
     history = [Message(**m) for m in session.state["history"]] if session is not None else []
     history.append(Message(role="user", content=user_text))
     with _memory_turn(session, history):
-        reply = chat_once(
+        request_turn = chat_once
+        routing_options = {}
+        if router_model:
+            from agent.routing import routed_chat_once
+            request_turn = routed_chat_once
+            routing_options = {"router_model": router_model, "router_thinking": router_thinking,
+                               "allow_direct": project_dir is None}
+        reply = request_turn(
             history,
             instructions=_load_instructions(project_dir, target_dirs, root_only, disable_skills, session),
             attachments=attachments,
             trace_tools=trace_tools,
             **context_options,
+            **routing_options,
         )
     history.append(Message(role="assistant", content=reply.text))
     _save_turn(session, history, context)
@@ -136,6 +148,8 @@ def run_chat(
     context: ContextManager | None = None,
     disable_skills: bool = False,
     session: Session | None = None,
+    router_model: str | None = None,
+    router_thinking: str = "default",
 ) -> None:
     history = [Message(**m) for m in session.state["history"]] if session is not None else []
     print("多轮对话已开始。输入 /exit 结束。")
@@ -170,9 +184,15 @@ def run_chat(
                 if disable_tools:
                     reply = request_turn(history, instructions=instructions, attachments=attachments, **context_options)
                 else:
+                    routing_options = {}
+                    if router_model:
+                        from agent.routing import routed_chat_once
+                        request_turn = routed_chat_once
+                        routing_options = {"router_model": router_model, "router_thinking": router_thinking,
+                                           "allow_direct": project_dir is None}
                     reply = request_turn(
                         history, instructions=instructions,
-                        attachments=attachments, trace_tools=trace_tools, **context_options
+                        attachments=attachments, trace_tools=trace_tools, **context_options, **routing_options
                     )
         except Exception:
             # 当前请求失败时删去尚未得到回答的用户消息，允许用户重试。
@@ -232,6 +252,11 @@ def main(argv: list[str] | None = None) -> None:
     subparsers = parser.add_subparsers(dest="command", required=True)
     for command in ("single", "chat", "goal"):
         command_parser = subparsers.add_parser(command)
+        if command != "goal":
+            command_parser.add_argument("--route", action="store_true", help="用低成本模型分类，简单独立问题直接回答")
+            command_parser.add_argument("--router-model", default=None, help="分类与简单回答的模型；默认取 ROUTER_MODEL")
+            command_parser.add_argument("--router-thinking", choices=("default", "off"),
+                default=os.getenv("ROUTER_THINKING", "default"), help="分类思考策略；简单回答固定关闭，需 Qwen 扩展")
         command_parser.add_argument("--resume", metavar="UUID", help="继续已有会话；未提供时由 Harness 新建会话并生成 UUID")
         command_parser.add_argument("--web-mode", choices=("off", "snapshot", "online"), default="off",
                                     help="网页工具模式；snapshot 只查固定材料，online 读取公开站点")
@@ -322,6 +347,11 @@ def main(argv: list[str] | None = None) -> None:
             parser.error("--attachments 只接受工作区内的相对路径。")
 
     try:
+        router_model = None
+        if args.command != "goal" and args.route:
+            router_model = args.router_model or os.getenv("ROUTER_MODEL", "").strip()
+            if not router_model or getattr(args, "disable_tools", False):
+                raise ValueError("--route 需要配置低成本模型，且不能与 --disable-tools 同时使用。")
         web_hosts = checked_hosts(args.web_hosts) if args.web_hosts else RuntimeOptions().web_hosts
         if args.command == "goal" and any(value is not None and value <= 0 for value in (
                 args.max_goal_stages, args.max_goal_requests, args.max_goal_tools)):
@@ -347,7 +377,7 @@ def main(argv: list[str] | None = None) -> None:
             args.max_tool_rounds,
             web_hosts,
         )
-        with session.activate(args.attachments), bind_runtime(options), bind_round_limit(args.max_tool_rounds):
+        with session.activate(args.attachments), bind_runtime(options), bind_round_limit(args.max_tool_rounds), trace_contents(args.trace_context):
             selection = session.state.get("memory")
             if selection is None:
                 selection = {"user_id": args.memory_user or "aning", "project_id": args.memory_project}
@@ -382,6 +412,9 @@ def main(argv: list[str] | None = None) -> None:
                 instruction_options["disable_skills"] = True
             if context is not None:
                 instruction_options["context"] = context
+            if router_model:
+                instruction_options["router_model"] = router_model
+                instruction_options["router_thinking"] = args.router_thinking
             attachments = session.state["attachments"]
             if args.print_system_prompt:
                 instructions = _load_instructions(
