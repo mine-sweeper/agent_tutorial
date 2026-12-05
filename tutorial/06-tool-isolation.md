@@ -18,6 +18,8 @@
 
 处理 ZIP 时，可以把输入目录以只读方式提供给命令，把产物目录作为唯一可写位置。沙盒还可以关闭网络、不给命令传入 API Key 等秘密、设置运行时间和 CPU/内存/PID 上限，并在命令结束后删除临时环境。
 
+本章保留网络访问，命令可以在沙盒内获取网页或调用服务。网络权限与文件访问范围分别配置。
+
 这些限制分别解决不同问题：只读输入避免原始材料被改写；限定输出位置缩小误写范围；关闭网络阻止命令向外发送数据或下载更多程序；资源限制避免一个任务占满机器；超时则让卡住的进程能够结束。输出截断仍由 Agent 工具层负责，防止过大的日志塞满模型上下文。
 
 不是所有工具都需要放进沙盒。只做加法的计算器不需要启动外部进程；Bash、脚本执行、压缩包解析和文件转换则更应该受运行环境约束。隔离应当按工具能力设置，由程序决定，而不是由模型在一次调用中自行选择。
@@ -59,7 +61,7 @@ environment:
 
 `EXEC_SANDBOX=false` 保留当前运行方式；`EXEC_SANDBOX=true` 选择沙盒启动示例。这个开关属于程序配置，不是 `exec` 的参数，模型不能通过工具调用把它改成 `false`。开发者应在启动 Agent 前确定运行模式。
 
-Agent 镜像在 `code/Dockerfile` 中固定使用 Debian Bookworm，并安装 Bubblewrap 0.8。当前实验环境的宿主机内核是 Linux 4.15；较新的 Bubblewrap 构建可能调用 Linux 5.6 才加入的 `openat2`，于是报 `Function not implemented`。这里固定较早版本是为了让教程示例兼容这台旧内核。在 `code/` 目录重建 Agent 容器后，设置 `.env` 中的 `EXEC_SANDBOX=true`，`exec.py` 就会用 `bwrap` 启动命令。当前 Docker daemon 不支持 `systempaths=unconfined`，所以示例不再尝试新挂载 procfs，而是只读绑定外层 Agent 容器的 `/proc`，也不创建独立 PID namespace。这意味着命令能看到 Agent 容器中的进程信息；本例只演示文件和网络隔离。这里的实现是教程示意，不是生产级沙盒产品；若 `bwrap` 报 namespace 或挂载失败，应检查 Docker/内核配置，不能把失败当成已隔离。
+Agent 镜像在 `code/Dockerfile` 中固定使用 Debian Bookworm，并安装 Bubblewrap 0.8。当前实验环境的宿主机内核是 Linux 4.15；较新的 Bubblewrap 构建可能调用 Linux 5.6 才加入的 `openat2`，于是报 `Function not implemented`。这里固定较早版本是为了让教程示例兼容这台旧内核。在 `code/` 目录重建 Agent 容器后，设置 `.env` 中的 `EXEC_SANDBOX=true`，`exec.py` 就会用 `bwrap` 启动命令。当前 Docker daemon 不支持 `systempaths=unconfined`，所以示例不再尝试新挂载 procfs，而是只读绑定外层 Agent 容器的 `/proc`，也不创建独立 PID namespace。这意味着命令能看到 Agent 容器中的进程信息；本例重点演示文件访问范围的隔离，命令仍可联网。这里的实现是教程示意，不是生产级沙盒产品；若 `bwrap` 报 namespace 或挂载失败，应检查 Docker/内核配置，不能把失败当成已隔离。
 
 一次工具调用的数据流现在是：
 
@@ -77,7 +79,7 @@ Agent 校验参数并调用 exec 处理函数
 
 无论选择哪条路径，工具结果都带回同一轮对话，并保留 `tool_call_id` 的对应关系。这样模型看到的是执行结果，Harness 则掌握执行位置和权限边界。
 
-沙盒分支通过 `bwrap` 创建临时命名空间：系统运行时只读挂载；`inputs/` 只读挂载；`artifacts/` 可写挂载；`/tmp` 使用临时文件系统；另外创建用户、IPC、UTS 和网络命名空间，清理子进程环境变量，并只读绑定外层容器的 `/proc`。因此它没有独立 PID namespace，命令可以看到外层 Agent 容器的进程。现有代码还通过外层 `exec` 逻辑限制单次运行时间和返回输出大小。它没有配置 CPU、内存或 PID 数量上限；这些限制需要额外的 cgroups 或其他运行时支持，不能从当前代码中推断出来。
+沙盒分支通过 `bwrap` 创建临时命名空间：系统运行时只读挂载；`inputs/` 只读挂载；`artifacts/` 可写挂载；`/tmp` 使用临时文件系统；另外创建用户、IPC 和 UTS 命名空间，沿用外层容器的网络，清理子进程环境变量，并只读绑定外层容器的 `/proc`。因此它没有独立 PID namespace，命令可以看到外层 Agent 容器的进程。现有代码还通过外层 `exec` 逻辑限制单次运行时间和返回输出大小。它没有配置 CPU、内存或 PID 数量上限；这些限制需要额外的 cgroups 或其他运行时支持，不能从当前代码中推断出来。
 
 ### 2. 实验：提示词能要求，不能隔离
 
@@ -99,11 +101,11 @@ cat /tmp/tutorial-private-demo.txt
 
 准备一个小型 ZIP 放入 `code/inputs/`，其中包含一个普通文件名和一个路径不安全的成员名。先用 Python 的 `zipfile` 读取成员列表，不要直接无条件解压。逐个检查归档成员的路径：拒绝绝对路径、`..` 路径分量和目标目录之外的解析结果；通过检查的文件才允许进入处理流程。清单和拒绝原因写入 `artifacts/zip-report.txt`。
 
-分别设置 `EXEC_SANDBOX=false` 和 `EXEC_SANDBOX=true`，在本地运行同一命令并比较 `pwd`、可见目录、网络探测和超时结果。沙盒模式应能读 `inputs/`、写 `artifacts/`、看不到 Agent 的其他工作区文件，且不能访问外网。若当前 Docker 环境禁止 user namespace，记录 `bwrap` 的错误并先调整环境后再验收，不能将错误返回误认为隔离成功。
+分别设置 `EXEC_SANDBOX=false` 和 `EXEC_SANDBOX=true`，在本地运行同一命令并比较 `pwd`、可见目录、网络探测和超时结果。沙盒模式应能读 `inputs/`、写 `artifacts/`、看不到 Agent 的其他工作区文件，同时能够联网获取公开网页。若当前 Docker 环境禁止 user namespace，记录 `bwrap` 的错误并先调整环境后再验收，不能将错误返回误认为隔离成功。
 
 如果现有运行器还没有某一项限制，就不要只在 prompt 里补一句要求，然后把它记作已隔离。先在程序或运行环境中实现限制，再用可观察的结果验证。
 
-**本章验收：** 能说明 `EXEC_SANDBOX` 如何选择执行路径；能沿 `tool call → Harness → exec → bwrap` 还原调用；能用模拟文件实验说明 prompt 不会改变进程权限；能验证输入只读、输出目录、网络隔离、超时和临时目录，并指出本示例没有独立 PID namespace、CPU、内存和 PID 配额；能说明 bwrap 对 Linux namespace 支持的依赖及容器隔离的边界。
+**本章验收：** 能说明 `EXEC_SANDBOX` 如何选择执行路径；能沿 `tool call → Harness → exec → bwrap` 还原调用；能用模拟文件实验说明 prompt 不会改变进程权限；能验证输入只读、输出目录、沙盒内联网、超时和临时目录，并指出本示例没有独立 PID namespace、CPU、内存和 PID 配额；能说明 bwrap 对 Linux namespace 支持的依赖及容器隔离的边界。
 
 ## 下一章
 

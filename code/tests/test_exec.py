@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import json
+import shutil
 import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
 from agent.tools import execute_tool
 from agent.tools import exec as exec_module
+from agent.workspace import ToolScope, bind_scope
 
 
 class ExecToolTest(unittest.TestCase):
@@ -58,6 +62,44 @@ class ExecToolTest(unittest.TestCase):
         with patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}):
             result = self.call("printf '%s' \"${OPENAI_API_KEY-unset}\"")
         self.assertEqual(result["stdout"], "unset")
+
+    @unittest.skipUnless(shutil.which("bwrap"), "需要已安装 bwrap 的教程容器")
+    def test_sandbox_can_use_network_while_other_files_remain_hidden(self) -> None:
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                body = b"sandbox-network-ok"
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        try:
+            server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        except PermissionError:
+            self.skipTest("当前环境不能启动本地 HTTP 测试服务")
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        root = Path(self.workspace.name)
+        for directory in ("inputs", "artifacts", "tmp", "skills"):
+            (root / directory).mkdir()
+        try:
+            with tempfile.TemporaryDirectory() as external:
+                outside = Path(external) / "not-mounted.txt"
+                outside.write_text("outside")
+                command = (
+                    "python - <<'PY'\nfrom pathlib import Path\nfrom urllib.request import urlopen\n"
+                    f"assert not Path({str(outside)!r}).exists()\n"
+                    f"print(urlopen('http://127.0.0.1:{server.server_port}/', timeout=5).read().decode())\nPY"
+                )
+                with bind_scope(ToolScope(root, root / "skills")), patch.object(exec_module, "EXEC_SANDBOX", True):
+                    result = self.call(command)
+                self.assertEqual(result["exit_code"], 0, result)
+                self.assertEqual(result["stdout"], "sandbox-network-ok\n")
+        finally:
+            server.shutdown()
+            server.server_close()
 
 
 if __name__ == "__main__":

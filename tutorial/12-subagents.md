@@ -199,7 +199,7 @@ chat_once → execute_tool → dispatch_agents
 
 ### 4. 网页能力怎样进入 Harness
 
-命令沙盒保持 `EXEC_SANDBOX=true`。网页由 Harness 的专门工具读取，不通过关闭命令沙盒来获得网络。
+命令沙盒保持 `EXEC_SANDBOX=true`，`exec` 中的命令仍可联网。`web_search` 和 `web_read` 提供独立的搜索与网页读取入口；本章子 Agent 使用这些工具获取资料。
 
 | 模式 | `web_search` | `web_read` |
 |---|---|---|

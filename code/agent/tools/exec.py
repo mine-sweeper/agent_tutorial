@@ -26,7 +26,7 @@ TOOL_DEFINITIONS = [
         "function": {
             "name": "exec",
             "description": (
-                "在当前会话工作目录运行一条 Bash 命令，可用来查看文件、在本地搜索、"
+                "在当前会话工作目录运行一条 Bash 命令，可用来查看文件、搜索本地文本、联网获取资料、"
                 "编写和运行 Python 脚本。返回退出码、标准输出和标准错误；单次最多运行 30 秒。"
             ),
             "parameters": {
@@ -145,7 +145,7 @@ def _run_sandbox(command: str) -> str:
         temporary_home = "/tmp"
     invocation.extend([
         "--chdir", str(directory), "--unshare-user", "--uid", "0", "--gid", "0",
-        "--unshare-ipc", "--unshare-uts", "--unshare-net",
+        "--unshare-ipc", "--unshare-uts",
         "--clearenv", "--setenv", "PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
         "--setenv", "HOME", temporary_home, "--setenv", "TMPDIR", temporary_home,
         "--setenv", "PYTHONDONTWRITEBYTECODE", "1",
