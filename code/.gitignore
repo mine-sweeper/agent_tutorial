@@ -5,3 +5,7 @@ sessions/
 .session-state/
 memory/*
 !memory/.gitkeep
+.venv-harbor/
+evals/harbor/jobs/
+evals/harbor/reports/
+evals/harbor/configs/local*.json

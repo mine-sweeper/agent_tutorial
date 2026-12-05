@@ -17,6 +17,7 @@ from agent.skills import render_skill_catalog
 from agent.sessions import Session
 from agent.memory import MemoryContext, MemoryStore, bind_memory, checked_identifier
 from agent.runtime import RuntimeOptions, bind_runtime, runtime_prompt, runtime_turn
+from agent.tools.web import checked_hosts
 from agent.goal import GoalRunner, PROMPTS
 from agent.tools.policy import MAX_TOOL_ROUNDS, bind_round_limit
 
@@ -234,6 +235,8 @@ def main(argv: list[str] | None = None) -> None:
         command_parser.add_argument("--resume", metavar="UUID", help="继续已有会话；未提供时由 Harness 新建会话并生成 UUID")
         command_parser.add_argument("--web-mode", choices=("off", "snapshot", "online"), default="off",
                                     help="网页工具模式；snapshot 只查固定材料，online 读取公开站点")
+        command_parser.add_argument("--web-hosts", nargs="+", default=None,
+                                    help="允许读取的明确主机名；默认仍为 Apple 站点")
         command_parser.add_argument("--disable-subagents", action="store_true", help="关闭分派工具，进行单 Agent 对照")
         command_parser.add_argument("--subagent-workers", type=int, choices=(1, 2, 3), default=3)
         command_parser.add_argument("--subagent-timeout", type=float, default=180, help="每项子任务运行上限秒数，不含排队")
@@ -319,6 +322,7 @@ def main(argv: list[str] | None = None) -> None:
             parser.error("--attachments 只接受工作区内的相对路径。")
 
     try:
+        web_hosts = checked_hosts(args.web_hosts) if args.web_hosts else RuntimeOptions().web_hosts
         if args.command == "goal" and any(value is not None and value <= 0 for value in (
                 args.max_goal_stages, args.max_goal_requests, args.max_goal_tools)):
             raise ValueError("Goal 预算必须为正整数。")
@@ -341,6 +345,7 @@ def main(argv: list[str] | None = None) -> None:
             args.disable_subagents or args.command == "goal", args.subagent_workers, args.subagent_timeout,
             args.subagent_context_window, args.disable_skills or getattr(args, "disable_tools", False), args.trace_context,
             args.max_tool_rounds,
+            web_hosts,
         )
         with session.activate(args.attachments), bind_runtime(options), bind_round_limit(args.max_tool_rounds):
             selection = session.state.get("memory")

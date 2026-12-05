@@ -5,6 +5,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import os
+import re
 import socket
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -17,6 +18,28 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 
 MAX_BYTES = 1_500_000
 MAX_TEXT = 18_000
+
+
+def checked_hosts(hosts: list[str] | tuple[str, ...]) -> tuple[str, ...]:
+    """配置只接受明确的 DNS 主机名；实际连接仍检查公开 IP 与重定向。"""
+    result = []
+    for value in hosts:
+        host = value.lower().rstrip(".")
+        if (len(host) > 253 or "." not in host or any(
+                not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                for label in host.split("."))):
+            raise ValueError("网页站点须为明确的主机名，不能包含 URL、端口或通配符。")
+        try:
+            ipaddress.ip_address(host)
+        except ValueError:
+            pass
+        else:
+            raise ValueError("网页站点不能填写 IP 地址。")
+        if host not in result:
+            result.append(host)
+    if not result:
+        raise ValueError("至少配置一个网页站点。")
+    return tuple(result)
 
 
 @dataclass(frozen=True)

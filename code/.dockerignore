@@ -4,3 +4,5 @@ sessions
 memory
 artifacts
 **/__pycache__
+.venv-harbor
+evals

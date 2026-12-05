@@ -22,6 +22,7 @@ class RuntimeOptions:
     disable_skills: bool = False
     trace_context: bool = False
     max_rounds: int = 8
+    web_hosts: tuple[str, ...] = ("www.apple.com", "support.apple.com")
 
 
 _options: ContextVar[RuntimeOptions] = ContextVar("runtime_options", default=RuntimeOptions())
@@ -40,6 +41,7 @@ def runtime_prompt() -> str:
     options = _options.get()
     return f"""# 本轮协作与网页能力
 网页模式：{options.web_mode}。off 时无网页工具；snapshot 只查固定材料，不能声称已在线搜索；
+允许读取的站点：{', '.join(options.web_hosts)}。
 online 时可读取允许站点，web_search 需要另配搜索服务密钥，失败时可按已知 URL 读取并说明范围。
 snapshot 材料是有限集合；已确认材料中没有的价格应保留未确认，不反复搜索同一集合试图补齐。
 {command_capabilities()}
@@ -63,7 +65,7 @@ def runtime_turn(session):
     from agent.skills import render_skill_catalog
 
     options = _options.get()
-    web = WebConfig(options.web_mode, options.snapshot)
+    web = WebConfig(options.web_mode, options.snapshot, options.web_hosts)
     tools = ["read_file", "write_file", "exec", "memory_add", "memory_search", "memory_update", "memory_delete"]
     if web.mode != "off":
         tools.extend(("web_search", "web_read"))
