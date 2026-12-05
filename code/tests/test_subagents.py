@@ -96,6 +96,18 @@ class DispatchTest(unittest.TestCase):
         self.assertTrue(report["results"][0]["artifacts"])
         self.assertFalse(report["results"][1]["usage"]["usage_complete"])
 
+    def test_child_request_preserves_optional_web_hosts(self):
+        for hosts in (None, ("store.steampowered.com", "thegameawards.com")):
+            with self.subTest(hosts=hosts):
+                def run(child, timeout):
+                    request = json.loads((child.control / "request.json").read_text())
+                    self.assertEqual(request["web_hosts"], list(hosts) if hosts is not None else None)
+                    return self.runner(child, timeout)
+
+                with bind_dispatch(DispatchConfig(self.session, "规则", WebConfig("online", hosts=hosts))):
+                    report = json.loads(dispatch_agents({"tasks": [self.task("web")]}, runner=run))
+                self.assertEqual(report["results"][0]["status"], "partial")
+
     def test_budget_and_invalid_inputs(self):
         config = DispatchConfig(self.session, "规则", max_tasks=1)
         with bind_dispatch(config):

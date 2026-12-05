@@ -261,7 +261,7 @@ def main(argv: list[str] | None = None) -> None:
         command_parser.add_argument("--web-mode", choices=("off", "snapshot", "online"), default="off",
                                     help="网页工具模式；snapshot 只查固定材料，online 读取公开站点")
         command_parser.add_argument("--web-hosts", nargs="+", default=None,
-                                    help="允许读取的明确主机名；默认仍为 Apple 站点")
+                                    help="可选的网页工具站点范围；未提供时允许公开站点")
         command_parser.add_argument("--disable-subagents", action="store_true", help="关闭分派工具，进行单 Agent 对照")
         command_parser.add_argument("--subagent-workers", type=int, choices=(1, 2, 3), default=3)
         command_parser.add_argument("--subagent-timeout", type=float, default=180, help="每项子任务运行上限秒数，不含排队")

@@ -254,7 +254,7 @@ reply = chat_once(
 
 用量逐次累加；某次请求没有返回 usage 时，保留已知累计值并设置 `usage_complete=false`。异常发生前的调用也保留记录。子 Agent 的用量单独记录，完整时再合入 Harbor 的输入、输出 Token；独立模型调用产生的额外费用仍需按实际调用另计。
 
-网页工具继续使用第十二章的接口。适配器默认设置 `web_mode="snapshot"`，并把 `snapshot_path` 传给批处理入口；`web_hosts` 则限定可读取的来源 URL，主 Agent 和子 Agent 使用相同配置。固定材料模式不做 DNS 查询或网页下载，URL 只是材料的来源标识；没有收录的 URL 会明确报错。模型请求和语义评分仍需要访问各自的模型接口，`exec` 的网络配置与网页工具分开控制。
+网页工具继续使用第十二章的接口。适配器默认设置 `web_mode="snapshot"`，并把 `snapshot_path` 传给批处理入口；本次评测显式配置 `web_hosts`，限定可读取的来源 URL，主 Agent 和子 Agent 使用相同配置。日常 CLI 未指定 `--web-hosts` 时，online 模式可访问公开站点。固定材料模式不做 DNS 查询或网页下载，URL 只是材料的来源标识；没有收录的 URL 会明确报错。模型请求和语义评分仍需要访问各自的模型接口，`exec` 的网络配置与网页工具分开控制。
 
 ### 5. 自定义适配器怎样接到 Harbor
 

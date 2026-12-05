@@ -33,7 +33,8 @@ def run_batch(instruction: str, output: Path, *, workspace: Path = WORKSPACE_ROO
         raise ValueError("任务不能为空。")
     policy = ContextPolicy(mode="full", window=window, output_reserve=output_reserve)
     options = options or RuntimeOptions(disable_subagents=True, max_rounds=40)
-    checked_hosts(options.web_hosts)
+    if options.web_hosts is not None:
+        checked_hosts(options.web_hosts)
     if router_thinking not in ("default", "off"):
         raise ValueError("router_thinking 必须为 default 或 off。")
     if reading_mode not in (None, "full", "retrieval"):
@@ -128,7 +129,7 @@ def main(argv=None) -> int:
     parser.add_argument("--instruction-file", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--web-mode", choices=("off", "online", "snapshot"), default="off")
-    parser.add_argument("--web-hosts", nargs="+", default=list(RuntimeOptions().web_hosts))
+    parser.add_argument("--web-hosts", nargs="+", help="可选的网页工具站点范围；未提供时允许公开站点")
     parser.add_argument("--snapshot", type=Path)
     parser.add_argument("--max-tool-rounds", type=int, choices=range(1, 101), default=40)
     parser.add_argument("--enable-subagents", action="store_true")
@@ -148,7 +149,8 @@ def main(argv=None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     options = RuntimeOptions(web_mode=args.web_mode, snapshot=args.snapshot,
                              disable_subagents=not args.enable_subagents,
-                             max_rounds=args.max_tool_rounds, web_hosts=checked_hosts(args.web_hosts))
+                             max_rounds=args.max_tool_rounds,
+                             web_hosts=checked_hosts(args.web_hosts) if args.web_hosts else None)
     run_batch(args.instruction_file.read_text(encoding="utf-8"), args.output_dir,
               options=options, window=args.context_window, output_reserve=args.output_reserve,
               attachments=args.attachments, router_model=router_model, router_thinking=args.router_thinking,

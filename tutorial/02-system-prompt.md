@@ -77,15 +77,19 @@ system prompt（系统提示）就是应用随每次请求提供的一组长期�
 
 ### 2. 看它怎样进入请求
 
-在 `code/agent/llm.py` 中，`load_system_prompt()` 从 prompt 文件读取规则。`chat_once()` 把稳定规则放在 `messages` 的第一条 `system` 消息中，再按顺序附上本轮对话：
+代码把“准备对话”和“请求模型”分开处理：`code/agent/agent.py` 的 `load_system_prompt()` 从 prompt 文件读取规则，`_build_request_messages()` 将它放在请求消息的第一条 `system` 消息中，再接上本轮对话；`code/agent/llm.py` 负责把这些消息发给 Chat Completions API 并返回响应。也就是说，prompt 是请求里的 `system` 消息，不是拼进用户输入文本的末尾。
 
 ```python
+# agent.py：准备请求消息
+request_messages = [
+    {"role": "system", "content": system_prompt},
+    *[{"role": message.role, "content": message.content} for message in messages],
+]
+
+# llm.py：通过 Chat Completions API 发送
 completion = _client().chat.completions.create(
     model=model,
-    messages=[
-        {"role": "system", "content": system_prompt},
-        *[{"role": message.role, "content": message.content} for message in messages],
-    ],
+    messages=request_messages,
 )
 ```
 
