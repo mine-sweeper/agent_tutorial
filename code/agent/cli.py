@@ -22,6 +22,7 @@ from agent.tools.web import checked_hosts
 from agent.goal import GoalRunner, PROMPTS
 from agent.tools.policy import MAX_TOOL_ROUNDS, bind_round_limit
 from agent.request_trace import trace_contents
+from agent.trajectory import record_turn
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
 
@@ -32,13 +33,16 @@ def _memory_context(session: Session) -> MemoryContext:
 
 
 @contextmanager
-def _memory_turn(session: Session | None, history: list[Message]):
+def _memory_turn(session: Session | None, history: list[Message], record_trajectory=False):
     if session is None:
+        if record_trajectory:
+            raise ValueError("记录 trajectory 需要 Session。")
         yield
         return
     with runtime_turn(session), bind_memory(MemoryStore(session.workspace / "memory"), _memory_context(session),
-                                          history[-1].content, len(history) - 1):
-        yield
+                                          history[-1].content, len(history) - 1), \
+            record_turn(session, history[-1].content, record_trajectory) as recorder:
+        yield recorder
 
 
 def _load_instructions(
@@ -107,6 +111,7 @@ def run_single(
     session: Session | None = None,
     router_model: str | None = None,
     router_thinking: str = "default",
+    record_trajectory: bool = False,
 ) -> None:
     user_text = input("你：").strip()
     if not user_text:
@@ -116,14 +121,16 @@ def run_single(
     context_options = {"context": context} if context is not None else {}
     history = [Message(**m) for m in session.state["history"]] if session is not None else []
     history.append(Message(role="user", content=user_text))
-    with _memory_turn(session, history):
+    with _memory_turn(session, history, record_trajectory) as recorder:
         request_turn = chat_once
         routing_options = {}
+        if recorder is not None:
+            routing_options["on_event"] = recorder
         if router_model:
             from agent.routing import routed_chat_once
             request_turn = routed_chat_once
-            routing_options = {"router_model": router_model, "router_thinking": router_thinking,
-                               "allow_direct": project_dir is None}
+            routing_options.update({"router_model": router_model, "router_thinking": router_thinking,
+                                    "allow_direct": project_dir is None})
         reply = request_turn(
             history,
             instructions=_load_instructions(project_dir, target_dirs, root_only, disable_skills, session),
@@ -132,6 +139,8 @@ def run_single(
             **context_options,
             **routing_options,
         )
+        if recorder is not None:
+            recorder.answer(reply.text)
     history.append(Message(role="assistant", content=reply.text))
     _save_turn(session, history, context)
     _save_metrics(session, reply)
@@ -150,6 +159,7 @@ def run_chat(
     session: Session | None = None,
     router_model: str | None = None,
     router_thinking: str = "default",
+    record_trajectory: bool = False,
 ) -> None:
     history = [Message(**m) for m in session.state["history"]] if session is not None else []
     print("多轮对话已开始。输入 /exit 结束。")
@@ -180,20 +190,24 @@ def run_chat(
             )
             request_turn = chat_text_only if disable_tools else chat_once
             context_options = {"context": context} if context is not None else {}
-            with _memory_turn(None if disable_tools else session, history):
+            with _memory_turn(None if disable_tools else session, history, record_trajectory) as recorder:
                 if disable_tools:
                     reply = request_turn(history, instructions=instructions, attachments=attachments, **context_options)
                 else:
                     routing_options = {}
+                    if recorder is not None:
+                        routing_options["on_event"] = recorder
                     if router_model:
                         from agent.routing import routed_chat_once
                         request_turn = routed_chat_once
-                        routing_options = {"router_model": router_model, "router_thinking": router_thinking,
-                                           "allow_direct": project_dir is None}
+                        routing_options.update({"router_model": router_model, "router_thinking": router_thinking,
+                                                "allow_direct": project_dir is None})
                     reply = request_turn(
                         history, instructions=instructions,
                         attachments=attachments, trace_tools=trace_tools, **context_options, **routing_options
                     )
+                if recorder is not None:
+                    recorder.answer(reply.text)
         except Exception:
             # 当前请求失败时删去尚未得到回答的用户消息，允许用户重试。
             history.pop()
@@ -253,6 +267,8 @@ def main(argv: list[str] | None = None) -> None:
     for command in ("single", "chat", "goal"):
         command_parser = subparsers.add_parser(command)
         if command != "goal":
+            command_parser.add_argument("--record-trajectory", action="store_true",
+                help="记录本轮用户消息、工具参数与结果、最终回答，供 learn 总结；包含任务材料")
             command_parser.add_argument("--route", action="store_true", help="用低成本模型分类，简单独立问题直接回答")
             command_parser.add_argument("--router-model", default=None, help="分类与简单回答的模型；默认取 ROUTER_MODEL")
             command_parser.add_argument("--router-thinking", choices=("default", "off"),
@@ -339,7 +355,23 @@ def main(argv: list[str] | None = None) -> None:
     lifecycle = subparsers.add_parser("session", help="归档或取消归档已有 Session")
     lifecycle.add_argument("action", choices=("archive", "unarchive"))
     lifecycle.add_argument("session_id")
+    learning = subparsers.add_parser("learn", help="从已记录的会话轨迹生成候选 Skill，不自动安装")
+    learning.add_argument("--session", required=True, metavar="UUID", help="包含 trajectory 的已有会话")
+    learning.add_argument("--name", required=True, help="候选 Skill 的目录名，例如 paper-search")
+    learning.add_argument("--revision", type=int, default=1, help="候选版本号，1—999；不覆盖已有版本")
     args = parser.parse_args(argv)
+    if args.command == "learn":
+        from agent.learning import generate_skill
+        try:
+            session = Session.resume(WORKSPACE_ROOT, args.session)
+            with session.activate([]):
+                directory = generate_skill(session, args.name, args.revision)
+        except (OSError, ValueError, RuntimeError) as exc:
+            parser.error(str(exc))
+        print(f"候选 Skill：{directory / 'SKILL.md'}")
+        print(f"经验与来源：{directory / 'reflection.md'}")
+        print("尚未安装。查看候选文件后，可将该版本目录复制到公共 skills/ 下。")
+        return
     if args.command == "session":
         try:
             Session(WORKSPACE_ROOT, args.session_id).archive(args.action == "archive")
@@ -354,6 +386,8 @@ def main(argv: list[str] | None = None) -> None:
 
     try:
         router_model = None
+        if getattr(args, "record_trajectory", False) and getattr(args, "disable_tools", False):
+            raise ValueError("--record-trajectory 用于带工具的任务，不能与 --disable-tools 同用。")
         if args.browser_mode != "off" and (args.command == "goal" or getattr(args, "route", False)
                                             or getattr(args, "disable_tools", False)):
             raise ValueError("Browser Use 仅用于普通 single/chat，不能与 Goal、--route 或 --disable-tools 同用。")
@@ -425,6 +459,8 @@ def main(argv: list[str] | None = None) -> None:
             if router_model:
                 instruction_options["router_model"] = router_model
                 instruction_options["router_thinking"] = args.router_thinking
+            if getattr(args, "record_trajectory", False):
+                instruction_options["record_trajectory"] = True
             attachments = session.state["attachments"]
             if args.print_system_prompt:
                 instructions = _load_instructions(
