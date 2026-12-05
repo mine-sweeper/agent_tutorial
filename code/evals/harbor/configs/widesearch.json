@@ -1,0 +1,37 @@
+{
+  "jobs_dir": "evals/harbor/jobs",
+  "n_attempts": 1,
+  "n_concurrent_trials": 1,
+  "environment": {
+    "type": "docker",
+    "force_build": true,
+    "extra_docker_compose": [
+      "evals/harbor/configs/sandbox.yaml"
+    ]
+  },
+  "agents": [
+    {
+      "import_path": "evals.harbor.adapter:TutorialAgent",
+      "kwargs": {
+        "max_tool_rounds": 40,
+        "enable_subagents": false,
+        "web_hosts": [
+          "store.steampowered.com",
+          "steamcommunity.com",
+          "thegameawards.com",
+          "www.thegameawards.com",
+          "en.wikipedia.org",
+          "zh.wikipedia.org",
+          "www.gamegrin.com"
+        ],
+        "web_mode": "snapshot",
+        "snapshot_path": "/workspace/inputs/web-snapshot.json"
+      }
+    }
+  ],
+  "tasks": [
+    {
+      "path": "evals/harbor/tasks/ws_zh_033"
+    }
+  ]
+}

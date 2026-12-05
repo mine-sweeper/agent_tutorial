@@ -1,0 +1,209 @@
+{
+  "description": "WideSearch ws_zh_033 固定材料教学摘记：Steam 年度榜单与商店元数据、2014—2024 TGA 两类奖项记录。人工整理的摘记，不是原网页完整存档；并非 WideSearch 官方提供的检索语料。原题与评分保持独立，固定材料成绩不代表开放网络检索成绩。",
+  "pages": [
+    {
+      "title": "Steam 2024 年度最畅销游戏榜单说明 Best of 2024 Top Sellers",
+      "url": "https://store.steampowered.com/sale/bestof2024",
+      "retrieved_at": "2026-12-05",
+      "text": "Steam Best of 2024 按年度总收入分组，Platinum 为前 12 名，组内不按名次排序。统计期为 2024-01-01 至 2024-12-15。完整铂金组名单见同期报道。\n这份材料是人工整理的网页摘记，不是网页全文或实时接口响应。"
+    },
+    {
+      "title": "Steam 2024 铂金榜 Platinum Top Sellers 完整名单（GameGrin 同期报道）",
+      "url": "https://www.gamegrin.com/news/steams-best-of-2024-top-seller/",
+      "retrieved_at": "2026-12-05",
+      "text": "2024 年 Steam 年度 Top Sellers 铂金组，以下顺序不代表排名：\nApex Legends\nDestiny 2\nPalworld\nBlack Myth: Wukong\nCall of Duty: Black Ops 6\nCounter-Strike 2\nDota 2\nBaldur's Gate 3\nELDEN RING\nWarhammer 40,000: Space Marine 2\nPUBG: Battlegrounds\nHELLDIVERS 2\n统计期为 2024-01-01 至 2024-12-15。"
+    },
+    {
+      "title": "Steam 商店发行商 Publisher — Destiny 2",
+      "url": "https://store.steampowered.com/api/appdetails?appids=1085660&l=english",
+      "retrieved_at": "2026-12-05",
+      "text": "Steam 商店应用编号：1085660\n游戏：Destiny 2\n开发商 developers：Bungie\n发行商 publishers：Bungie\n这是本次获取的商店元数据摘记；发行商名称可能随地区和时间变化，开发商与发行商不是同一个字段。"
+    },
+    {
+      "title": "Steam 商店发行商 Publisher — Baldur's Gate 3",
+      "url": "https://store.steampowered.com/api/appdetails?appids=1086940&l=english",
+      "retrieved_at": "2026-12-05",
+      "text": "Steam 商店应用编号：1086940\n游戏：Baldur's Gate 3\n开发商 developers：Larian Studios\n发行商 publishers：Larian Studios\n这是本次获取的商店元数据摘记；发行商名称可能随地区和时间变化，开发商与发行商不是同一个字段。"
+    },
+    {
+      "title": "Steam 商店发行商 Publisher — Apex Legends™",
+      "url": "https://store.steampowered.com/api/appdetails?appids=1172470&l=english",
+      "retrieved_at": "2026-12-05",
+      "text": "Steam 商店应用编号：1172470\n游戏：Apex Legends™\n开发商 developers：Respawn\n发行商 publishers：Electronic Arts\n这是本次获取的商店元数据摘记；发行商名称可能随地区和时间变化，开发商与发行商不是同一个字段。"
+    },
+    {
+      "title": "Steam 商店发行商 Publisher — ELDEN RING",
+      "url": "https://store.steampowered.com/api/appdetails?appids=1245620&l=english",
+      "retrieved_at": "2026-12-05",
+      "text": "Steam 商店应用编号：1245620\n游戏：ELDEN RING\n开发商 developers：FromSoftware, Inc.\n发行商 publishers：FromSoftware, Inc.; Bandai Namco Entertainment\n这是本次获取的商店元数据摘记；发行商名称可能随地区和时间变化，开发商与发行商不是同一个字段。"
+    },
+    {
+      "title": "Steam 商店发行商 Publisher — God of War",
+      "url": "https://store.steampowered.com/api/appdetails?appids=1593500&l=english",
+      "retrieved_at": "2026-12-05",
+      "text": "Steam 商店应用编号：1593500\n游戏：God of War\n开发商 developers：Santa Monica Studio; Jetpack Interactive\n发行商 publishers：PlayStation Publishing LLC\n这是本次获取的商店元数据摘记；发行商名称可能随地区和时间变化，开发商与发行商不是同一个字段。"
+    },
+    {
+      "title": "Steam 商店发行商 Publisher — Palworld",
+      "url": "https://store.steampowered.com/api/appdetails?appids=1623730&l=english",
+      "retrieved_at": "2026-12-05",
+      "text": "Steam 商店应用编号：1623730\n游戏：Palworld\n开发商 developers：Pocketpair\n发行商 publishers：Pocketpair\n这是本次获取的商店元数据摘记；发行商名称可能随地区和时间变化，开发商与发行商不是同一个字段。"
+    },
+    {
+      "title": "Steam 商店发行商 Publisher — Returnal™",
+      "url": "https://store.steampowered.com/api/appdetails?appids=1649240&l=english",
+      "retrieved_at": "2026-12-05",
+      "text": "Steam 商店应用编号：1649240\n游戏：Returnal™\n开发商 developers：Housemarque; Climax Studios\n发行商 publishers：PlayStation Publishing LLC\n这是本次获取的商店元数据摘记；发行商名称可能随地区和时间变化，开发商与发行商不是同一个字段。"
+    },
+    {
+      "title": "Steam 商店发行商 Publisher — Warhammer 40,000: Space Marine 2",
+      "url": "https://store.steampowered.com/api/appdetails?appids=2183900&l=english",
+      "retrieved_at": "2026-12-05",
+      "text": "Steam 商店应用编号：2183900\n游戏：Warhammer 40,000: Space Marine 2\n开发商 developers：Saber Interactive\n发行商 publishers：Focus Entertainment\n这是本次获取的商店元数据摘记；发行商名称可能随地区和时间变化，开发商与发行商不是同一个字段。"
+    },
+    {
+      "title": "Steam 商店发行商 Publisher — God of War Ragnarök",
+      "url": "https://store.steampowered.com/api/appdetails?appids=2322010&l=english",
+      "retrieved_at": "2026-12-05",
+      "text": "Steam 商店应用编号：2322010\n游戏：God of War Ragnarök\n开发商 developers：Santa Monica Studio; Jetpack Interactive\n发行商 publishers：PlayStation Publishing LLC\n这是本次获取的商店元数据摘记；发行商名称可能随地区和时间变化，开发商与发行商不是同一个字段。"
+    },
+    {
+      "title": "Steam 商店发行商 Publisher — Black Myth: Wukong",
+      "url": "https://store.steampowered.com/api/appdetails?appids=2358720&l=english",
+      "retrieved_at": "2026-12-05",
+      "text": "Steam 商店应用编号：2358720\n游戏：Black Myth: Wukong\n开发商 developers：Game Science\n发行商 publishers：Game Science\n这是本次获取的商店元数据摘记；发行商名称可能随地区和时间变化，开发商与发行商不是同一个字段。"
+    },
+    {
+      "title": "Steam 商店发行商 Publisher — Middle-earth™: Shadow of Mordor™",
+      "url": "https://store.steampowered.com/api/appdetails?appids=241930&l=english",
+      "retrieved_at": "2026-12-05",
+      "text": "Steam 商店应用编号：241930\n游戏：Middle-earth™: Shadow of Mordor™\n开发商 developers：Monolith Productions\n发行商 publishers：Warner Bros. Interactive Entertainment; Warner Bros. Games\n这是本次获取的商店元数据摘记；发行商名称可能随地区和时间变化，开发商与发行商不是同一个字段。"
+    },
+    {
+      "title": "Steam 商店发行商 Publisher — METAL GEAR SOLID V: THE PHANTOM PAIN",
+      "url": "https://store.steampowered.com/api/appdetails?appids=287700&l=english",
+      "retrieved_at": "2026-12-05",
+      "text": "Steam 商店应用编号：287700\n游戏：METAL GEAR SOLID V: THE PHANTOM PAIN\n开发商 developers：KONAMI\n发行商 publishers：KONAMI\n这是本次获取的商店元数据摘记；发行商名称可能随地区和时间变化，开发商与发行商不是同一个字段。"
+    },
+    {
+      "title": "Steam 商店发行商 Publisher — Call of Duty®",
+      "url": "https://store.steampowered.com/api/appdetails?appids=2933620&l=english",
+      "retrieved_at": "2026-12-05",
+      "text": "Steam 商店应用编号：2933620\n游戏：Call of Duty®\n开发商 developers：Treyarch; Raven Software; Beenox; High Moon Studios; Sledgehammer Games; Infinity Ward; Activision Shanghai; Demonware\n发行商 publishers：Activision\n这是本次获取的商店元数据摘记；发行商名称可能随地区和时间变化，开发商与发行商不是同一个字段。"
+    },
+    {
+      "title": "Steam 商店发行商 Publisher — DOOM",
+      "url": "https://store.steampowered.com/api/appdetails?appids=379720&l=english",
+      "retrieved_at": "2026-12-05",
+      "text": "Steam 商店应用编号：379720\n游戏：DOOM\n开发商 developers：id Software\n发行商 publishers：Bethesda Softworks\n这是本次获取的商店元数据摘记；发行商名称可能随地区和时间变化，开发商与发行商不是同一个字段。"
+    },
+    {
+      "title": "Steam 商店发行商 Publisher — Dishonored 2",
+      "url": "https://store.steampowered.com/api/appdetails?appids=403640&l=english",
+      "retrieved_at": "2026-12-05",
+      "text": "Steam 商店应用编号：403640\n游戏：Dishonored 2\n开发商 developers：Arkane Studios\n发行商 publishers：Bethesda Softworks\n这是本次获取的商店元数据摘记；发行商名称可能随地区和时间变化，开发商与发行商不是同一个字段。"
+    },
+    {
+      "title": "Steam 商店发行商 Publisher — HELLDIVERS™ 2",
+      "url": "https://store.steampowered.com/api/appdetails?appids=553850&l=english",
+      "retrieved_at": "2026-12-05",
+      "text": "Steam 商店应用编号：553850\n游戏：HELLDIVERS™ 2\n开发商 developers：Arrowhead Game Studios\n发行商 publishers：PlayStation Publishing LLC\n这是本次获取的商店元数据摘记；发行商名称可能随地区和时间变化，开发商与发行商不是同一个字段。"
+    },
+    {
+      "title": "Steam 商店发行商 Publisher — Dota 2",
+      "url": "https://store.steampowered.com/api/appdetails?appids=570&l=english",
+      "retrieved_at": "2026-12-05",
+      "text": "Steam 商店应用编号：570\n游戏：Dota 2\n开发商 developers：Valve\n发行商 publishers：Valve\n这是本次获取的商店元数据摘记；发行商名称可能随地区和时间变化，开发商与发行商不是同一个字段。"
+    },
+    {
+      "title": "Steam 商店发行商 Publisher — PUBG: BATTLEGROUNDS",
+      "url": "https://store.steampowered.com/api/appdetails?appids=578080&l=english",
+      "retrieved_at": "2026-12-05",
+      "text": "Steam 商店应用编号：578080\n游戏：PUBG: BATTLEGROUNDS\n开发商 developers：PUBG Corporation\n发行商 publishers：KRAFTON, Inc.\n这是本次获取的商店元数据摘记；发行商名称可能随地区和时间变化，开发商与发行商不是同一个字段。"
+    },
+    {
+      "title": "Steam 商店发行商 Publisher — Wolfenstein II: The New Colossus",
+      "url": "https://store.steampowered.com/api/appdetails?appids=612880&l=english",
+      "retrieved_at": "2026-12-05",
+      "text": "Steam 商店应用编号：612880\n游戏：Wolfenstein II: The New Colossus\n开发商 developers：MachineGames\n发行商 publishers：Bethesda Softworks\n这是本次获取的商店元数据摘记；发行商名称可能随地区和时间变化，开发商与发行商不是同一个字段。"
+    },
+    {
+      "title": "Steam 商店发行商 Publisher — Counter-Strike 2",
+      "url": "https://store.steampowered.com/api/appdetails?appids=730&l=english",
+      "retrieved_at": "2026-12-05",
+      "text": "Steam 商店应用编号：730\n游戏：Counter-Strike 2\n开发商 developers：Valve\n发行商 publishers：Valve\n这是本次获取的商店元数据摘记；发行商名称可能随地区和时间变化，开发商与发行商不是同一个字段。"
+    },
+    {
+      "title": "Steam 商店发行商 Publisher — Sekiro™: Shadows Die Twice - GOTY Edition",
+      "url": "https://store.steampowered.com/api/appdetails?appids=814380&l=english",
+      "retrieved_at": "2026-12-05",
+      "text": "Steam 商店应用编号：814380\n游戏：Sekiro™: Shadows Die Twice - GOTY Edition\n开发商 developers：FromSoftware, Inc.\n发行商 publishers：Activision (Excluding Japan and Asia); FromSoftware, Inc. (Japan); 方块游戏 (Asia)\n这是本次获取的商店元数据摘记；发行商名称可能随地区和时间变化，开发商与发行商不是同一个字段。"
+    },
+    {
+      "title": "2014 TGA 最佳动作游戏与动作冒险获奖者 The Game Awards winners",
+      "url": "https://en.wikipedia.org/wiki/The_Game_Awards_2014",
+      "retrieved_at": "2026-12-05",
+      "text": "2014 年 The Game Awards（TGA）奖项记录摘记，仅列下述类别的获奖者，未将提名当成获奖。\n当年没有单列 Best Action Game 类别；Best Shooter 不是本材料中的动作游戏类别。\n类别：Best Action/Adventure（最佳动作／冒险游戏）\n获奖游戏：Middle-earth: Shadow of Mordor\n页面列示制作／发行信息：Monolith Productions\n早期百科奖项表主要列示开发商，发行商须另查商店资料，不能直接将开发商当成发行商。\n"
+    },
+    {
+      "title": "2015 TGA 最佳动作游戏与动作冒险获奖者 The Game Awards winners",
+      "url": "https://en.wikipedia.org/wiki/The_Game_Awards_2015",
+      "retrieved_at": "2026-12-05",
+      "text": "2015 年 The Game Awards（TGA）奖项记录摘记，仅列下述类别的获奖者，未将提名当成获奖。\n当年没有单列 Best Action Game 类别；Best Shooter 不是本材料中的动作游戏类别。\n类别：Best Action/Adventure（最佳动作／冒险游戏）\n获奖游戏：Metal Gear Solid V: The Phantom Pain\n页面列示制作／发行信息：Kojima Productions\n早期百科奖项表主要列示开发商，发行商须另查商店资料，不能直接将开发商当成发行商。\n"
+    },
+    {
+      "title": "2016 TGA 最佳动作游戏与动作冒险获奖者 The Game Awards winners",
+      "url": "https://en.wikipedia.org/wiki/The_Game_Awards_2016",
+      "retrieved_at": "2026-12-05",
+      "text": "2016 年 The Game Awards（TGA）奖项记录摘记，仅列下述类别的获奖者，未将提名当成获奖。\n类别：Best Action Game（最佳动作游戏）\n获奖游戏：DOOM\n页面列示制作／发行信息：id Software\n类别：Best Action/Adventure（最佳动作／冒险游戏）\n获奖游戏：Dishonored 2\n页面列示制作／发行信息：Arkane Studios\n早期百科奖项表主要列示开发商，发行商须另查商店资料，不能直接将开发商当成发行商。\n"
+    },
+    {
+      "title": "2017 TGA 最佳动作游戏与动作冒险获奖者 The Game Awards winners",
+      "url": "https://en.wikipedia.org/wiki/The_Game_Awards_2017",
+      "retrieved_at": "2026-12-05",
+      "text": "2017 年 The Game Awards（TGA）奖项记录摘记，仅列下述类别的获奖者，未将提名当成获奖。\n类别：Best Action Game（最佳动作游戏）\n获奖游戏：Wolfenstein II: The New Colossus\n页面列示制作／发行信息：MachineGames / Bethesda Softworks\n类别：Best Action/Adventure（最佳动作／冒险游戏）\n获奖游戏：The Legend of Zelda: Breath of the Wild\n页面列示制作／发行信息：Nintendo\n"
+    },
+    {
+      "title": "2018 TGA 最佳动作游戏与动作冒险获奖者 The Game Awards winners",
+      "url": "https://thegameawards.com/rewind/year-2018",
+      "retrieved_at": "2026-12-05",
+      "text": "2018 年 The Game Awards（TGA）奖项记录摘记，仅列下述类别的获奖者，未将提名当成获奖。\n类别：Best Action Game（最佳动作游戏）\n获奖游戏：Dead Cells\n页面列示制作／发行信息：Motion Twin\n类别：Best Action/Adventure（最佳动作／冒险游戏）\n获奖游戏：God of War\n页面列示制作／发行信息：Sony Santa Monica / Sony Interactive Entertainment\n"
+    },
+    {
+      "title": "2019 TGA 最佳动作游戏与动作冒险获奖者 The Game Awards winners",
+      "url": "https://thegameawards.com/rewind/year-2019",
+      "retrieved_at": "2026-12-05",
+      "text": "2019 年 The Game Awards（TGA）奖项记录摘记，仅列下述类别的获奖者，未将提名当成获奖。\n类别：Best Action Game（最佳动作游戏）\n获奖游戏：Devil May Cry 5\n页面列示制作／发行信息：Capcom\n类别：Best Action/Adventure（最佳动作／冒险游戏）\n获奖游戏：Sekiro: Shadows Die Twice\n页面列示制作／发行信息：Activision / FromSoftware\n"
+    },
+    {
+      "title": "2020 TGA 最佳动作游戏与动作冒险获奖者 The Game Awards winners",
+      "url": "https://thegameawards.com/rewind/year-2020",
+      "retrieved_at": "2026-12-05",
+      "text": "2020 年 The Game Awards（TGA）奖项记录摘记，仅列下述类别的获奖者，未将提名当成获奖。\n类别：Best Action Game（最佳动作游戏）\n获奖游戏：Hades\n页面列示制作／发行信息：Supergiant Games\n类别：Best Action/Adventure（最佳动作／冒险游戏）\n获奖游戏：The Last of Us Part II\n页面列示制作／发行信息：Naughty Dog / Sony Interactive Entertainment\n"
+    },
+    {
+      "title": "2021 TGA 最佳动作游戏与动作冒险获奖者 The Game Awards winners",
+      "url": "https://thegameawards.com/rewind/year-2021",
+      "retrieved_at": "2026-12-05",
+      "text": "2021 年 The Game Awards（TGA）奖项记录摘记，仅列下述类别的获奖者，未将提名当成获奖。\n类别：Best Action Game（最佳动作游戏）\n获奖游戏：Returnal\n页面列示制作／发行信息：Housemarque / Sony Interactive Entertainment\n类别：Best Action/Adventure（最佳动作／冒险游戏）\n获奖游戏：Metroid Dread\n页面列示制作／发行信息：MercurySteam / Nintendo\n"
+    },
+    {
+      "title": "2022 TGA 最佳动作游戏与动作冒险获奖者 The Game Awards winners",
+      "url": "https://thegameawards.com/rewind/year-2022",
+      "retrieved_at": "2026-12-05",
+      "text": "2022 年 The Game Awards（TGA）奖项记录摘记，仅列下述类别的获奖者，未将提名当成获奖。\n类别：Best Action Game（最佳动作游戏）\n获奖游戏：Bayonetta 3\n页面列示制作／发行信息：PlatinumGames / Nintendo\n类别：Best Action/Adventure（最佳动作／冒险游戏）\n获奖游戏：God of War Ragnarök\n页面列示制作／发行信息：Santa Monica Studio / Sony Interactive Entertainment\n"
+    },
+    {
+      "title": "2023 TGA 最佳动作游戏与动作冒险获奖者 The Game Awards winners",
+      "url": "https://thegameawards.com/rewind/year-2023",
+      "retrieved_at": "2026-12-05",
+      "text": "2023 年 The Game Awards（TGA）奖项记录摘记，仅列下述类别的获奖者，未将提名当成获奖。\n类别：Best Action Game（最佳动作游戏）\n获奖游戏：Armored Core VI: Fires of Rubicon\n页面列示制作／发行信息：FromSoftware / Bandai Namco\n类别：Best Action/Adventure（最佳动作／冒险游戏）\n获奖游戏：The Legend of Zelda: Tears of the Kingdom\n页面列示制作／发行信息：Nintendo EPD / Nintendo\n"
+    },
+    {
+      "title": "2024 TGA 最佳动作游戏与动作冒险获奖者 The Game Awards winners",
+      "url": "https://thegameawards.com/rewind/year-2024",
+      "retrieved_at": "2026-12-05",
+      "text": "2024 年 The Game Awards（TGA）奖项记录摘记，仅列下述类别的获奖者，未将提名当成获奖。\n类别：Best Action Game（最佳动作游戏）\n获奖游戏：Black Myth: Wukong\n页面列示制作／发行信息：Game Science\n类别：Best Action/Adventure（最佳动作／冒险游戏）\n获奖游戏：Astro Bot\n页面列示制作／发行信息：Team Asobi / SIE\n"
+    }
+  ]
+}

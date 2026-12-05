@@ -1,0 +1,9 @@
+# 与第六章相同的 bubblewrap 运行前提；由宿主机 Harbor 合并。
+services:
+  main:
+    security_opt:
+      - seccomp=unconfined
+      - apparmor=unconfined
+    environment:
+      EXEC_SANDBOX: "true"
+      EXEC_NETWORK: "false"
