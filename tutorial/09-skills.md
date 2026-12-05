@@ -315,7 +315,7 @@ docker compose up -d --build
 
 模型服务仍使用前几章的 `code/.env` 配置。Dockerfile 会安装新增的解析依赖并打包 `skills/`；Compose 再将宿主机的 `./skills` 只读挂载到 `/workspace/skills`，方便直接维护文件。修改 Python 实现或依赖后需要重新构建；修改已挂载的 Skill 内容，下一轮即可重新扫描或读取。
 
-开启 `EXEC_SANDBOX=true` 时，命令沙盒也只读挂载 `/workspace/skills`，所以可以执行其中的脚本。`inputs/` 仍只读，`artifacts/` 可写；现有网络隔离、超时和输出限制不因 Skill 改变。普通文件读取发生在 Agent 进程中，使用文件工具自身的路径检查；命令是否能看见脚本，还取决于 exec 的沙盒挂载。
+开启 `EXEC_SANDBOX=true` 时，命令沙盒也只读挂载 `/workspace/skills`，所以可以执行其中的脚本。`inputs/` 仍只读，`artifacts/` 可写；设置 `EXEC_NETWORK=true` 后命令可联网，挂载范围、超时和输出限制不因 Skill 改变。普通文件读取发生在 Agent 进程中，使用文件工具自身的路径检查；命令是否能看见脚本，还取决于 exec 的沙盒挂载。
 
 先直接检查脚本路径，不调用模型：
 

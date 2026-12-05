@@ -89,6 +89,16 @@ class BrowserPolicyTest(unittest.TestCase):
         self.assertFalse(browser._permission("fill", {"tag": "input", "type": "password"}))
         self.assertTrue(browser._permission("fill", {"tag": "input", "type": "search"}))
 
+    def test_browser_hosts_remain_restricted_with_shared_web_validator(self):
+        self.assertIsNone(RuntimeOptions().web_hosts)
+        with bind_scope(self.scope):
+            browser = BrowserSession(BrowserConfig("online"))
+        public_address = [(None, None, None, None, ("1.1.1.1", 443))]
+        with patch("agent.tools.web.socket.getaddrinfo", return_value=public_address):
+            self.assertEqual(browser._url("https://docs.python.org/"), "https://docs.python.org/")
+            with self.assertRaises(ValueError):
+                browser._url("https://example.org/")
+
     def test_cleanup_continues_after_context_close_failure(self):
         with bind_scope(self.scope):
             browser = BrowserSession(BrowserConfig("demo"))

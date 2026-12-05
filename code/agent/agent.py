@@ -17,6 +17,8 @@ from agent.tools.policy import current_round_limit
 
 logger = logging.getLogger(__name__)
 SYSTEM_PROMPT_PATH = Path(__file__).with_name("prompts") / "system_base.md"
+
+
 @dataclass(frozen=True)
 class Message:
     role: str
