@@ -262,6 +262,12 @@ def main(argv: list[str] | None = None) -> None:
                                     help="网页工具模式；snapshot 只查固定材料，online 读取公开站点")
         command_parser.add_argument("--web-hosts", nargs="+", default=None,
                                     help="允许读取的明确主机名；默认仍为 Apple 站点")
+        command_parser.add_argument("--browser-mode", choices=("off", "demo", "online"), default="off",
+                                    help="浏览器工具；demo 使用本地示例网页，online 访问允许的公开站点")
+        command_parser.add_argument("--browser-hosts", nargs="+", default=["docs.python.org"],
+                                    help="浏览器允许的明确主机名；默认 docs.python.org，不支持通配符")
+        command_parser.add_argument("--browser-timeout-ms", type=int, default=8000,
+                                    help="单次浏览器等待上限，100—30000 毫秒")
         command_parser.add_argument("--disable-subagents", action="store_true", help="关闭分派工具，进行单 Agent 对照")
         command_parser.add_argument("--subagent-workers", type=int, choices=(1, 2, 3), default=3)
         command_parser.add_argument("--subagent-timeout", type=float, default=180, help="每项子任务运行上限秒数，不含排队")
@@ -348,6 +354,9 @@ def main(argv: list[str] | None = None) -> None:
 
     try:
         router_model = None
+        if args.browser_mode != "off" and (args.command == "goal" or getattr(args, "route", False)
+                                            or getattr(args, "disable_tools", False)):
+            raise ValueError("Browser Use 仅用于普通 single/chat，不能与 Goal、--route 或 --disable-tools 同用。")
         if args.command != "goal" and args.route:
             router_model = args.router_model or os.getenv("ROUTER_MODEL", "").strip()
             if not router_model or getattr(args, "disable_tools", False):
@@ -369,14 +378,15 @@ def main(argv: list[str] | None = None) -> None:
                 safety_margin=args.context_margin, keep_turns=args.keep_turns,
                 summary_tokens=args.summary_tokens if args.summary_tokens is not None else min(768, args.output_reserve),
             ), trace=args.trace_context)
-        session = Session.resume(WORKSPACE_ROOT, args.resume) if args.resume is not None else Session.create(WORKSPACE_ROOT)
         options = RuntimeOptions(
             args.web_mode, WORKSPACE_ROOT / "inputs/iphone-research/sources.json",
             args.disable_subagents or args.command == "goal", args.subagent_workers, args.subagent_timeout,
             args.subagent_context_window, args.disable_skills or getattr(args, "disable_tools", False), args.trace_context,
             args.max_tool_rounds,
             web_hosts,
+            args.browser_mode, checked_hosts(args.browser_hosts), args.browser_timeout_ms,
         )
+        session = Session.resume(WORKSPACE_ROOT, args.resume) if args.resume is not None else Session.create(WORKSPACE_ROOT)
         with session.activate(args.attachments), bind_runtime(options), bind_round_limit(args.max_tool_rounds), trace_contents(args.trace_context):
             selection = session.state.get("memory")
             if selection is None:

@@ -25,6 +25,8 @@ services:
       - ./memory:/workspace/memory
     stdin_open: true
     tty: true
+    # 浏览器渲染进程需要共享内存；这不是整个容器的内存上限。
+    shm_size: "512mb"
     security_opt:
       - seccomp=unconfined
       - apparmor=unconfined

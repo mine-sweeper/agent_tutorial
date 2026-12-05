@@ -5,14 +5,19 @@ RUN sed -i 's|http://deb.debian.org|https://mirrors.tuna.tsinghua.edu.cn|g' /etc
     && rm -rf /var/lib/apt/lists/*
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
 
 WORKDIR /workspace
 
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+RUN python -m playwright install --with-deps --only-shell chromium \
+    && chmod -R a+rX /opt/playwright \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY agent ./agent
+COPY examples ./examples
 COPY skills ./skills
 COPY tests ./tests
 RUN mkdir -p /workspace/inputs /workspace/artifacts /workspace/sessions /workspace/.session-state /workspace/memory
