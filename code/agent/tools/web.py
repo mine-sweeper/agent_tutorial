@@ -23,7 +23,6 @@ MAX_TEXT = 18_000
 class WebConfig:
     mode: str = "off"
     snapshot: Path | None = None
-    hosts: tuple[str, ...] = ("www.apple.com", "support.apple.com")
 
 
 _config: ContextVar[WebConfig] = ContextVar("web_config", default=WebConfig())
@@ -64,11 +63,18 @@ class TextParser(HTMLParser):
             self.parts.append(data)
 
 
-def _checked_url(url: str, hosts: tuple[str, ...], *, resolve: bool = True) -> str:
+def _checked_url(url: str, *, resolve: bool = True) -> str:
     parsed = urlsplit(url)
-    if (parsed.scheme != "https" or parsed.hostname not in hosts or parsed.username
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.username
             or parsed.password or parsed.port not in (None, 443)):
-        raise ValueError("只允许 HTTPS、443 端口及 Harness 配置的公开资料站点。")
+        raise ValueError("网页地址须使用 HTTPS、443 端口，且不能包含登录凭据。")
+    try:
+        address = ipaddress.ip_address(parsed.hostname)
+    except ValueError:
+        pass  # 域名在真正请求时解析；IP 字面量可以直接检查。
+    else:
+        if not address.is_global:
+            raise ValueError("网页地址不能使用内网、回环或其他非公开 IP。")
     if resolve:
         addresses = socket.getaddrinfo(parsed.hostname, 443, type=socket.SOCK_STREAM)
         if not addresses or any(not ipaddress.ip_address(item[4][0]).is_global for item in addresses):
@@ -77,18 +83,20 @@ def _checked_url(url: str, hosts: tuple[str, ...], *, resolve: bool = True) -> s
 
 
 class CheckedRedirect(HTTPRedirectHandler):
-    def __init__(self, hosts):
-        self.hosts = hosts
+    def __init__(self, allow_redirects: bool = True):
+        self.allow_redirects = allow_redirects
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        _checked_url(newurl, self.hosts)
+        if not self.allow_redirects:
+            raise ValueError("搜索 API 请求不接受重定向，避免向其他地址转发搜索密钥。")
+        _checked_url(newurl)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def _download(url: str, hosts: tuple[str, ...], headers=None) -> tuple[bytes, str]:
-    _checked_url(url, hosts)
+def _download(url: str, headers=None, *, allow_redirects: bool = True) -> tuple[bytes, str]:
+    _checked_url(url)
     # 不沿用环境中的代理，避免代理把已检查的地址转向本地服务。
-    opener = build_opener(ProxyHandler({}), CheckedRedirect(hosts))
+    opener = build_opener(ProxyHandler({}), CheckedRedirect(allow_redirects))
     request = Request(url, headers={"User-Agent": "AgentTutorial/12", **(headers or {})})
     with opener.open(request, timeout=15) as response:
         data = response.read(MAX_BYTES + 1)
@@ -124,14 +132,14 @@ def web_search(arguments: dict) -> str:
         if not key:
             raise ValueError("在线搜索需要 BRAVE_SEARCH_API_KEY；可直接 web_read 已知官方 URL，不能声称已经搜索全网。")
         url = "https://api.search.brave.com/res/v1/web/search?" + urlencode({"q": query, "count": 10})
-        data, _ = _download(url, ("api.search.brave.com",), {"X-Subscription-Token": key})
+        data, _ = _download(url, {"X-Subscription-Token": key}, allow_redirects=False)
         candidates = json.loads(data).get("web", {}).get("results", [])
-        results = [{"title": p["title"], "url": p["url"]} for p in candidates
-                   if urlsplit(p["url"]).hostname in config.hosts][:6]
+        results = [{"title": p["title"], "url": p["url"]} for p in candidates[:6]]
     else:
         raise ValueError("网页工具未启用。")
     return json.dumps({"mode": config.mode, "results": results,
-                       "scope": list(config.hosts), "exhaustive": False}, ensure_ascii=False)
+                       "scope": "snapshot" if config.mode == "snapshot" else "public_web",
+                       "exhaustive": False}, ensure_ascii=False)
 
 
 def web_read(arguments: dict) -> str:
@@ -141,7 +149,7 @@ def web_read(arguments: dict) -> str:
     if type(start) is not int or start < 0:
         raise ValueError("start 必须是非负整数字符偏移。")
     config = _config.get()
-    url = _checked_url(arguments["url"], config.hosts, resolve=False)
+    url = _checked_url(arguments["url"], resolve=False)
     links = []
     if config.mode == "snapshot":
         page = next((p for p in _snapshot_pages(config) if p["url"] == url), None)
@@ -149,12 +157,20 @@ def web_read(arguments: dict) -> str:
             raise ValueError("当前快照没有此 URL；不能把快照检索当作在线搜索。")
         text, retrieved = page["text"], page["retrieved_at"]
     elif config.mode == "online":
-        data, url = _download(url, config.hosts)
+        data, url = _download(url)
         parser = TextParser()
         parser.feed(data.decode("utf-8", errors="replace"))
         text = "\n".join(line.strip() for line in "".join(parser.parts).splitlines() if line.strip())
-        links = list(dict.fromkeys(urljoin(url, href) for href in parser.links
-                                   if urlsplit(urljoin(url, href)).hostname in config.hosts))[:40]
+        for href in parser.links:
+            target = urljoin(url, href)
+            try:
+                _checked_url(target, resolve=False)
+            except ValueError:
+                continue
+            if target not in links:
+                links.append(target)
+            if len(links) == 40:
+                break
         retrieved = datetime.now(timezone.utc).isoformat()
     else:
         raise ValueError("网页工具未启用。")
@@ -166,7 +182,7 @@ def web_read(arguments: dict) -> str:
 
 TOOL_DEFINITIONS = [
     {"type": "function", "function": {
-        "name": "web_search", "description": "检索 Harness 允许的公开资料站点；snapshot 模式只检索固定材料，不是全网搜索。",
+        "name": "web_search", "description": "搜索公开网页；snapshot 模式只检索固定材料，不是全网搜索。",
         "parameters": {"type": "object", "properties": {"query": {"type": "string"}},
                        "required": ["query"], "additionalProperties": False}, "strict": True}},
     {"type": "function", "function": {
