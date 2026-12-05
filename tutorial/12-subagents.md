@@ -199,15 +199,15 @@ chat_once → execute_tool → dispatch_agents
 
 ### 4. 网页能力怎样进入 Harness
 
-命令沙盒保持 `EXEC_SANDBOX=true`。网页由 Harness 的专门工具读取，不通过关闭命令沙盒来获得网络。
+命令沙盒保持 `EXEC_SANDBOX=true`；需要通过 `exec` 联网时设置 `EXEC_NETWORK=true`，设为 `false` 时命令仍保持断网。`web_search` 和 `web_read` 提供独立的搜索与网页读取入口；本章子 Agent 使用这些工具获取资料。
 
 | 模式 | `web_search` | `web_read` |
 |---|---|---|
 | off | 不提供 | 不提供 |
 | snapshot | 在固定摘记中按关键词排序，返回来源入口 | 按 URL 返回固定摘记 |
-| online | 调用 Brave Search API，并筛选允许站点 | 实际请求允许站点的 HTTPS 网页 |
+| online | 调用 Brave Search API 搜索公开网页 | 实际请求公开网站的 HTTPS 网页 |
 
-本章允许 `www.apple.com` 与 `support.apple.com`，不是任意网址代理。程序检查协议、端口、主机、解析地址和重定向，拒绝内网与回环地址，并限制响应大小。在线读取返回文字、来源 URL、获取时间、链接和字符分页位置；拿到 `next_start` 时可继续读取，不能把第一页当成全文。它不执行网页 JavaScript，也不解析 PDF 或图片。
+网页工具面向公开网站通用，iPhone 任务需要优先使用哪些来源，由任务说明和 Agent 的调查过程决定。程序检查协议、端口、解析地址和重定向，拒绝内网与回环地址，并限制响应大小。搜索结果、网页链接和重定向都可以涉及不同网站。在线读取返回文字、来源 URL、获取时间、链接和字符分页位置；拿到 `next_start` 时可继续读取，不能把第一页当成全文。它不执行网页 JavaScript，也不解析 PDF 或图片。
 
 在线搜索需要在 `.env` 中配置可选的 `BRAVE_SEARCH_API_KEY`，Compose 将其交给 Harness；命令环境白名单不传此项。没有搜索密钥时，可以用已知官方 URL 直接读取，但搜索工具会明确报错，不偷偷切换成固定材料，也不能声称搜索过全网。搜索请求参数与鉴权方式见 [Brave 官方文档](https://api-dashboard.search.brave.com/documentation/services/web-search)。
 
@@ -270,9 +270,9 @@ sessions/PARENT_ID/artifacts/delegated/批次ID/子SessionID/接收的文件
 
 新建会话，将同一命令中的 `--web-mode snapshot` 改为 `--web-mode online`，其余条件保持一致，再输入同样任务。不要恢复固定材料会话做这组比较，避免先前结果影响调查。
 
-有搜索密钥时，主、子 Agent 可以搜索并读取允许站点；没有时，可明确提供 `sources.json` 中的官方 URL 作为起点。这个方式验证的是在线读取已知来源，不能标成在线搜索成功。
+有搜索密钥时，主、子 Agent 可以搜索并读取公开网页；没有时，可明确提供 `sources.json` 中的官方 URL 作为起点。这个方式验证的是在线读取已知来源，不能标成在线搜索成功。
 
-在线模式也不保证补齐历史价格。发布公告可能只有起售价，当前购买页面可能已经降价或换代。遇到这些情况，Agent 应继续寻找符合时间和价格条件的证据，或交付标明缺口的表格。需要支持更多站点或历史档案时，由开发者审查并扩展站点范围，模型不能通过改参数获得权限。
+在线模式也不保证补齐历史价格。发布公告可能只有起售价，当前购买页面可能已经降价或换代。遇到这些情况，Agent 应继续寻找符合时间和价格条件的证据，或交付标明缺口的表格。查到其他网站或历史档案时，仍需核对其来源、日期与价格条件。
 
 ### 8. 对照单 Agent，记录整个任务的代价
 
@@ -304,7 +304,7 @@ docker compose exec -T agent python -m unittest discover -s tests -v
 
 [test_subagents.py](../code/tests/test_subagents.py) 检查材料副本、独立路径、交付物接收、并发上限、每轮数量预算、部分失败、符号链接拒绝和进程终止。它还使用本地固定响应 HTTP 服务，让真实子进程通过模型 SDK 调用文件与网页工具，再让另一项超时，验证整个结果收集链路；没有访问外部模型。
 
-[test_web.py](../code/tests/test_web.py) 检查固定材料不联网、分段读取、站点边界、私有地址拒绝和缺少搜索配置时的报错。固定响应测试验证程序行为，前面的实际模型任务验证模型能否正确拆分、调查和核对，两者分别保留证据。
+[test_web.py](../code/tests/test_web.py) 检查固定材料不联网、分段读取、公开网页跨站访问、私有地址拒绝和缺少搜索配置时的报错。固定响应测试验证程序行为，前面的实际模型任务验证模型能否正确拆分、调查和核对，两者分别保留证据。
 
 详细日志包含任务和材料。`--trace-tools` 显示主工具参数与结果；子进程把详细工具记录保存在自己的轨迹中。需要检查实际模型输入时增加 `--trace-context`，主、子请求都会详细记录，按会话资料管理。
 
