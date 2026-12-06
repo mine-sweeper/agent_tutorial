@@ -12,38 +12,38 @@
 
 从请求与响应开始，加入稳定规则、文件工具和 ReAct 循环，让模型能够根据实际执行结果继续行动。
 
-1. [一次 LLM 请求里有什么？](https://github.com/mine-sweeper/agent_tutorial/blob/chapter1/tutorial/01-llm-request-response.md)（`chapter1`）
-2. [给助手写一份工作守则](https://github.com/mine-sweeper/agent_tutorial/blob/chapter2/tutorial/02-system-prompt.md)（`chapter2`）
-3. [附件与交付物——从聊天操作看到文件工具](https://github.com/mine-sweeper/agent_tutorial/blob/chapter3/tutorial/03-attachments-and-artifacts.md)（`chapter3`）
-4. [ReAct](https://github.com/mine-sweeper/agent_tutorial/blob/chapter4/tutorial/04-tools-and-react.md)（`chapter4`）
+1. [一次 LLM 请求里有什么？](https://github.com/mine-sweeper/agent_tutorial/blob/chapter1/tutorial/01-llm-request-response.md)
+2. [给助手写一份工作守则](https://github.com/mine-sweeper/agent_tutorial/blob/chapter2/tutorial/02-system-prompt.md)
+3. [附件与交付物——从聊天操作看到文件工具](https://github.com/mine-sweeper/agent_tutorial/blob/chapter3/tutorial/03-attachments-and-artifacts.md)
+4. [ReAct](https://github.com/mine-sweeper/agent_tutorial/blob/chapter4/tutorial/04-tools-and-react.md)
 
 ### 第二部分：构建完整的 Agent Harness（第 5–13 章）
 
 逐步加入运行控制、沙盒、项目规则、Context、Skill、Session、Memory、Sub-agent 和图像理解，支撑复杂任务。
 
-5. [Harness——让 Agent 能承担复杂任务](https://github.com/mine-sweeper/agent_tutorial/blob/chapter5/tutorial/05-harness.md)（`chapter5`）
-6. [工具运行隔离——把高风险命令放进沙盒](https://github.com/mine-sweeper/agent_tutorial/blob/chapter6/tutorial/06-tool-isolation.md)（`chapter6`）
-7. [AGENTS.md——让通用 Agent 理解用户与项目](https://github.com/mine-sweeper/agent_tutorial/blob/chapter7/tutorial/07-project-instructions.md)（`chapter7`）
-8. [Context——上下文变长后，如何保留真正有用的部分](https://github.com/mine-sweeper/agent_tutorial/blob/chapter8/tutorial/08-context.md)（`chapter8`）
-9. [Skill——把重复流程做成按需加载的能力包](https://github.com/mine-sweeper/agent_tutorial/blob/chapter9/tutorial/09-skills.md)（`chapter9`）
-10. [Session 隔离——让每件任务有自己的状态和文件](https://github.com/mine-sweeper/agent_tutorial/blob/chaptera/tutorial/10-session-isolation.md)（`chaptera`）
-11. [Memory——记住有用的事实，也允许纠错和遗忘](https://github.com/mine-sweeper/agent_tutorial/blob/chapterb/tutorial/11-memory.md)（`chapterb`）
-12. [Sub-agent——把边界清楚的任务交给另一个 Agent](https://github.com/mine-sweeper/agent_tutorial/blob/chapterc/tutorial/12-subagents.md)（`chapterc`）
-13. [多模态入门——让 Agent 看懂图片](https://github.com/mine-sweeper/agent_tutorial/blob/chapterd/tutorial/13-image-understanding.md)（`chapterd`）
+5. [Harness——让 Agent 能承担复杂任务](https://github.com/mine-sweeper/agent_tutorial/blob/chapter5/tutorial/05-harness.md)
+6. [工具运行隔离——把高风险命令放进沙盒](https://github.com/mine-sweeper/agent_tutorial/blob/chapter6/tutorial/06-tool-isolation.md)
+7. [AGENTS.md——让通用 Agent 理解用户与项目](https://github.com/mine-sweeper/agent_tutorial/blob/chapter7/tutorial/07-project-instructions.md)
+8. [Context——上下文变长后，如何保留真正有用的部分](https://github.com/mine-sweeper/agent_tutorial/blob/chapter8/tutorial/08-context.md)
+9. [Skill——把重复流程做成按需加载的能力包](https://github.com/mine-sweeper/agent_tutorial/blob/chapter9/tutorial/09-skills.md)
+10. [Session 隔离——让每件任务有自己的状态和文件](https://github.com/mine-sweeper/agent_tutorial/blob/chaptera/tutorial/10-session-isolation.md)
+11. [Memory——记住有用的事实，也允许纠错和遗忘](https://github.com/mine-sweeper/agent_tutorial/blob/chapterb/tutorial/11-memory.md)
+12. [Sub-agent——把边界清楚的任务交给另一个 Agent](https://github.com/mine-sweeper/agent_tutorial/blob/chapterc/tutorial/12-subagents.md)
+13. [多模态入门——让 Agent 看懂图片](https://github.com/mine-sweeper/agent_tutorial/blob/chapterd/tutorial/13-image-understanding.md)
 
 ### 第三部分：进阶话题（第 14–18 章）
 
 用 Goal 持续推进目标，以 Harbor 评估表现，分析 Token 消耗，扩展 Browser Use，并从任务经历中积累经验，展示自动进化的能力。
 
-14. [Goal 模式——真正完成任务后再交付](https://github.com/mine-sweeper/agent_tutorial/blob/chaptere/tutorial/14-goal-mode.md)（`chaptere`）
-15. [Harbor 评测——知道 Agent 能把任务完成到什么程度](https://github.com/mine-sweeper/agent_tutorial/blob/chapterf/tutorial/15-harbor-evaluation.md)（`chapterf`）
-16. [节省 Token——从逐条请求找到浪费](https://github.com/mine-sweeper/agent_tutorial/blob/chapterg/tutorial/16-performance-and-tokens.md)（`chapterg`）
-17. [Browser Use——让 Agent 操作有状态的网页](https://github.com/mine-sweeper/agent_tutorial/blob/chapterh/tutorial/17-browser-use.md)（`chapterh`）
-18. [从 Trajectory 总结可复用经验](https://github.com/mine-sweeper/agent_tutorial/blob/chapteri/tutorial/18-trajectory-learning.md)（`chapteri`）
+14. [Goal 模式——真正完成任务后再交付](https://github.com/mine-sweeper/agent_tutorial/blob/chaptere/tutorial/14-goal-mode.md)
+15. [Harbor 评测——知道 Agent 能把任务完成到什么程度](https://github.com/mine-sweeper/agent_tutorial/blob/chapterf/tutorial/15-harbor-evaluation.md)
+16. [节省 Token——从逐条请求找到浪费](https://github.com/mine-sweeper/agent_tutorial/blob/chapterg/tutorial/16-performance-and-tokens.md)
+17. [Browser Use——让 Agent 操作有状态的网页](https://github.com/mine-sweeper/agent_tutorial/blob/chapterh/tutorial/17-browser-use.md)
+18. [从 Trajectory 总结可复用经验](https://github.com/mine-sweeper/agent_tutorial/blob/chapteri/tutorial/18-trajectory-learning.md)
 
 ### 全课总结
 
-19. [总结——看懂 Agent 的整体结构](https://github.com/mine-sweeper/agent_tutorial/blob/chapterj/tutorial/19-agent-overview.md)（`chapterj`）
+19. [总结——看懂 Agent 的整体结构](https://github.com/mine-sweeper/agent_tutorial/blob/chapterj/tutorial/19-agent-overview.md)
 
 ## 目录结构与章节版本
 
